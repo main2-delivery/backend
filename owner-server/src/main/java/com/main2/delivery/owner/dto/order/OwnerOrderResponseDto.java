@@ -11,7 +11,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 
-// 점주 주문 접수 화면의 주문서 (고객 전화번호 등 개인정보는 넣지 않음)
+// 점주 주문서·주문 상세 (주소·요청사항만, 고객 전화번호 등 개인정보는 넣지 않음)
 @Getter
 @Builder
 @NoArgsConstructor
@@ -23,6 +23,9 @@ public class OwnerOrderResponseDto {
     private LocalDateTime orderedAt;
     private LocalDateTime acceptedAt;
     private LocalDateTime cookedAt;
+    private LocalDateTime completedAt;
+    private LocalDateTime canceledAt;
+    private String cancelReason;
     private int menuAmount;
     private int deliveryFee;
     private int totalPrice;
@@ -42,6 +45,9 @@ public class OwnerOrderResponseDto {
                 .orderedAt(order.getCreatedAt())
                 .acceptedAt(order.getAcceptedAt())
                 .cookedAt(order.getCookedAt())
+                .completedAt(order.getCompletedAt())
+                .canceledAt(order.getCanceledAt())
+                .cancelReason(order.getCancelReason())
                 .menuAmount(order.getMenuAmount())
                 .deliveryFee(order.getDeliveryFee())
                 .totalPrice(order.getTotalPrice())
