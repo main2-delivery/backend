@@ -3,6 +3,7 @@ package com.main2.delivery.common.security.jwt;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.time.Clock;
 
 import javax.crypto.SecretKey;
 import javax.crypto.spec.SecretKeySpec;
@@ -36,7 +37,7 @@ public class JwtTokenProvider {
     private static final int MIN_SECRET_BYTES = 32;     // HS256은 256비트(32바이트) 이상 키가 필요
 
     private final Role role;
-    private final Duration acceessTtl;
+    private final Duration accessTtl;
     private final Duration refreshTtl;
 
     @Getter(lombok.AccessLevel.NONE)
@@ -45,7 +46,14 @@ public class JwtTokenProvider {
     @Getter(lombok.AccessLevel.NONE)
     private final JwtDecoder decoder;
 
+    @Getter(lombok.AccessLevel.NONE)
+    private final Clock clock; 
+
     public JwtTokenProvider(String secret, Role role, Duration accessTtl, Duration refreshTtl){
+        this(secret, role, accessTtl, refreshTtl, Clock.systemUTC());
+    }
+    
+    JwtTokenProvider(String secret, Role role, Duration accessTtl, Duration refreshTtl, Clock clock){
         byte[] bytes = (secret == null) ? new byte[0] : secret.getBytes(StandardCharsets.UTF_8);
 
         if(bytes.length < MIN_SECRET_BYTES){
@@ -59,13 +67,14 @@ public class JwtTokenProvider {
                 .macAlgorithm(MacAlgorithm.HS256)
                 .build();
         this.role = role;
-        this.acceessTtl = accessTtl;
+        this.accessTtl = accessTtl;
         this.refreshTtl = refreshTtl;
+        this.clock = clock;
     }
 
     // 엑세스 토큰 (요청마다 쿠키로 들어옴)
     public String createAccessToken(Long id){
-        return create(id, ACCESS, acceessTtl, null);
+        return create(id, ACCESS, accessTtl, null);
     }
 
     // 리프레시 토큰 (재발급 주소로만 들어옴), tokenId는 Redis에 저장해 대조,폐기

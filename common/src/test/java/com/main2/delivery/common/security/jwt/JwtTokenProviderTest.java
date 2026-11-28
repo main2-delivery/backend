@@ -4,6 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -53,10 +55,11 @@ class JwtTokenProviderTest {
     @Test
     @DisplayName("만료된 토큰은 실패한다")
     void expiredToken_rejected() {
-        // 만료 검사에는 60초 여유가 있어서 5분 전에 끝난 토큰으로 확인
-        JwtTokenProvider expired = new JwtTokenProvider(CUSTOMER_SECRET, Role.CUSTOMER, Duration.ofMinutes(-5),
-                Duration.ofDays(14));
-        String token = expired.createAccessToken(5L);
+        // 1시간 전 시계로 발급 → 발급 1시간 전, 만료 30분 전 (검사의 60초 여유보다 한참 지남)
+        Clock oneHourAgo = Clock.fixed(Instant.now().minus(Duration.ofHours(1)), ZoneOffset.UTC);
+        JwtTokenProvider past = new JwtTokenProvider(CUSTOMER_SECRET, Role.CUSTOMER, Duration.ofMinutes(30),
+                Duration.ofDays(14), oneHourAgo);
+        String token = past.createAccessToken(5L);
 
         assertThatThrownBy(() -> customer.decode(token)).isInstanceOf(JwtException.class);
     }
