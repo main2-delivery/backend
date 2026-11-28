@@ -1,0 +1,136 @@
+package com.main2.delivery.owner.service.order;
+
+import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.exception.ErrorCode;
+import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.entity.OwnerEntity;
+import com.main2.delivery.core.entity.StoreEntity;
+import com.main2.delivery.core.entity.UserEntity;
+import com.main2.delivery.core.event.OrderEvent;
+import com.main2.delivery.core.event.OrderEventType;
+import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.menu.MenuService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+// 주문 상태 전환 규칙 확인 (DB 없이 가짜 리포지토리로 실행)
+@ExtendWith(MockitoExtension.class)
+class OwnerOrderChangerTest {
+
+    private static final Long OWNER_ID = 1L;
+
+    @Mock OrderRepository orderRepository;
+    @Mock MenuService menuService;
+    @Mock ApplicationEventPublisher eventPublisher;
+    @InjectMocks OwnerOrderChanger changer;
+
+    private OrderEntity order(Long ownerId, OrderStatus status) {
+        OwnerEntity owner = mock(OwnerEntity.class);
+        given(owner.getId()).willReturn(ownerId);
+        StoreEntity store = StoreEntity.builder().owner(owner).storeName("띱치킨").address("안양시")
+                .lat(BigDecimal.ONE).lng(BigDecimal.ONE).build();
+        ReflectionTestUtils.setField(store, "id", 20L);
+        UserEntity user = mock(UserEntity.class);
+        OrderEntity order = OrderEntity.builder().orderKey("k-1").user(user).store(store)
+                .menuAmount(20000).deliveryFee(3000).deliveryAddress("안양시")
+                .deliveryLat(BigDecimal.ONE).deliveryLng(BigDecimal.ONE).paymentMethod("CARD").build();
+        ReflectionTestUtils.setField(order, "id", 10L);
+        order.setStatus(status);
+        given(orderRepository.findById(10L)).willReturn(Optional.of(order));
+        return order;
+    }
+
+    private void assertError(Runnable action, ErrorCode expected) {
+        assertThatThrownBy(action::run)
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    @Test
+    @DisplayName("접수하면 ACCEPTED·접수 시각이 저장되고 조리 시간이 담긴 ORDER_ACCEPTED 이벤트가 발행된다")
+    void accept() {
+        OrderEntity order = order(OWNER_ID, OrderStatus.PENDING);
+
+        changer.accept(OWNER_ID, 10L, 20);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.ACCEPTED);
+        assertThat(order.getAcceptedAt()).isNotNull();
+        ArgumentCaptor<OrderEvent> captor = ArgumentCaptor.forClass(OrderEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().eventType()).isEqualTo(OrderEventType.ORDER_ACCEPTED);
+        assertThat(captor.getValue().payload()).containsEntry("cookingMinutes", 20);
+    }
+
+    @Test
+    @DisplayName("거절하면 사유·시각이 저장되고, 품절 메뉴를 넘기면 품절 처리도 한다")
+    void reject() {
+        OrderEntity order = order(OWNER_ID, OrderStatus.PENDING);
+
+        changer.reject(OWNER_ID, 10L, "재료 소진", List.of(101L));
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
+        assertThat(order.getCancelReason()).isEqualTo("재료 소진");
+        assertThat(order.getCanceledAt()).isNotNull();
+        verify(menuService).changeSoldOut(eq(OWNER_ID), eq(101L), any());
+        verify(eventPublisher).publishEvent(any(OrderEvent.class));
+    }
+
+    @Test
+    @DisplayName("접수 대기에서 바로 조리 완료처럼 단계를 건너뛰면 409")
+    void cookedFromPending_conflict() {
+        order(OWNER_ID, OrderStatus.PENDING);
+
+        assertError(() -> changer.cooked(OWNER_ID, 10L), OwnerErrorCode.ORDER_INVALID_TRANSITION);
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    @Test
+    @DisplayName("고객이 이미 취소한 주문은 접수할 수 없다 (409)")
+    void acceptCanceled_conflict() {
+        order(OWNER_ID, OrderStatus.CANCELED);
+
+        assertError(() -> changer.accept(OWNER_ID, 10L, 15), OwnerErrorCode.ORDER_INVALID_TRANSITION);
+    }
+
+    @Test
+    @DisplayName("접수한 주문은 조리 완료로 바꿀 수 있다")
+    void cookedFromAccepted() {
+        OrderEntity order = order(OWNER_ID, OrderStatus.ACCEPTED);
+
+        changer.cooked(OWNER_ID, 10L);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.COOKED);
+        assertThat(order.getCookedAt()).isNotNull();
+    }
+
+    @Test
+    @DisplayName("다른 가게 주문은 403, 없는 주문은 404")
+    void ownership() {
+        order(2L, OrderStatus.PENDING);
+        assertError(() -> changer.accept(OWNER_ID, 10L, 15), OwnerErrorCode.ORDER_NOT_OWNER);
+
+        given(orderRepository.findById(99L)).willReturn(Optional.empty());
+        assertError(() -> changer.accept(OWNER_ID, 99L, 15), OwnerErrorCode.ORDER_NOT_FOUND);
+    }
+}
