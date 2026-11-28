@@ -17,6 +17,7 @@ import org.springframework.security.oauth2.jwt.JwtEncoder;
 import org.springframework.security.oauth2.jwt.JwtEncoderParameters;
 import org.springframework.security.oauth2.jwt.NimbusJwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.jwt.JwtValidators;
 
 import com.main2.delivery.common.type.Role;
 import com.nimbusds.jose.jwk.source.ImmutableSecret;
@@ -88,7 +89,7 @@ public class JwtTokenProvider {
     }
 
     private String create(Long id, String type, Duration ttl, String tokenId){
-        Instant now = Instant.now();
+        Instant now = Instant.now(clock);
         JwtClaimsSet.Builder claims = JwtClaimsSet.builder()
                 .subject(String.valueOf(id))
                 .issuedAt(now)
