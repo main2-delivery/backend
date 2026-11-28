@@ -1,0 +1,164 @@
+package com.main2.delivery.owner.service.order;
+
+import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.exception.ErrorCode;
+import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.entity.OrderItemEntity;
+import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.entity.OwnerEntity;
+import com.main2.delivery.core.entity.StoreEntity;
+import com.main2.delivery.core.entity.UserEntity;
+import com.main2.delivery.owner.dto.order.OwnerOrderHistoryResponseDto;
+import com.main2.delivery.owner.dto.order.OwnerOrderTodaySummaryDto;
+import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.order.OrderItemRepository;
+import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.store.StoreService;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
+import org.springframework.test.util.ReflectionTestUtils;
+
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+
+// 주문 내역·상세·오늘 요약 규칙 확인 (DB 없이 가짜 리포지토리로 실행)
+@ExtendWith(MockitoExtension.class)
+class OwnerOrderHistoryServiceTest {
+
+    private static final Long OWNER_ID = 1L;
+    private static final Long STORE_ID = 20L;
+
+    @Mock OrderRepository orderRepository;
+    @Mock OrderItemRepository orderItemRepository;
+    @Mock StoreService storeService;
+    @InjectMocks OwnerOrderHistoryService service;
+
+    private OrderEntity order(Long ownerId) {
+        OwnerEntity owner = mock(OwnerEntity.class);
+        lenient().when(owner.getId()).thenReturn(ownerId);
+        StoreEntity store = StoreEntity.builder().owner(owner).storeName("띱치킨").address("안양시")
+                .lat(BigDecimal.ONE).lng(BigDecimal.ONE).build();
+        ReflectionTestUtils.setField(store, "id", STORE_ID);
+        OrderEntity order = OrderEntity.builder().orderKey("k-1").user(mock(UserEntity.class)).store(store)
+                .menuAmount(20000).deliveryFee(3000).deliveryAddress("안양시").requestNote("문 앞에 놔 주세요")
+                .deliveryLat(BigDecimal.ONE).deliveryLng(BigDecimal.ONE).paymentMethod("CARD").build();
+        ReflectionTestUtils.setField(order, "id", 10L);
+        order.setStatus(OrderStatus.ACCEPTED);
+        return order;
+    }
+
+    private OrderItemEntity item(OrderEntity order, String menuName) {
+        OrderItemEntity item = mock(OrderItemEntity.class);
+        given(item.getOrder()).willReturn(order);
+        lenient().when(item.getMenuName()).thenReturn(menuName);
+        return item;
+    }
+
+    private void assertError(Runnable action, ErrorCode expected) {
+        assertThatThrownBy(action::run)
+                .isInstanceOfSatisfying(BusinessException.class, e -> assertThat(e.getErrorCode()).isEqualTo(expected));
+    }
+
+    @Test
+    @DisplayName("기간·상태를 주면 시작일 0시 ~ 종료일 다음 날 0시 미만, 그 상태로만 최근 순 조회한다")
+    void historyWithFilter() {
+        OrderEntity order = order(OWNER_ID);
+        given(orderRepository.findHistoryByStatus(eq(STORE_ID), eq(OrderStatus.ACCEPTED), any(), any(), any()))
+                .willReturn(new PageImpl<>(List.of(order), PageRequest.of(0, 20), 1));
+        List<OrderItemEntity> items = List.of(item(order, "후라이드"), item(order, "양념"), item(order, "콜라"));
+        given(orderItemRepository.findByOrderIdIn(List.of(10L))).willReturn(items);
+
+        OwnerOrderHistoryResponseDto result = service.getHistory(OWNER_ID, STORE_ID,
+                LocalDate.of(2026, 11, 25), LocalDate.of(2026, 11, 30), "accepted", 0, 20);
+
+        ArgumentCaptor<LocalDateTime> start = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<LocalDateTime> end = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<Pageable> pageable = ArgumentCaptor.forClass(Pageable.class);
+        verify(orderRepository).findHistoryByStatus(eq(STORE_ID), eq(OrderStatus.ACCEPTED), start.capture(), end.capture(), pageable.capture());
+        assertThat(start.getValue()).isEqualTo(LocalDateTime.of(2026, 11, 25, 0, 0));
+        assertThat(end.getValue()).isEqualTo(LocalDateTime.of(2026, 12, 1, 0, 0));
+        assertThat(pageable.getValue().getSort().getOrderFor("createdAt").getDirection()).isEqualTo(Sort.Direction.DESC);
+        verify(orderRepository, never()).findHistory(any(), any(), any(), any());
+        assertThat(result.getTotalElements()).isEqualTo(1);
+        assertThat(result.getOrders().get(0).getMenuSummary()).isEqualTo("후라이드 외 2개");
+        assertThat(result.getOrders().get(0).getItemCount()).isEqualTo(3);
+    }
+
+    @Test
+    @DisplayName("기간·상태를 안 주면 오늘 포함 최근 7일, 전체 상태로 조회한다")
+    void historyDefault() {
+        given(orderRepository.findHistory(eq(STORE_ID), any(), any(), any())).willReturn(new PageImpl<>(List.of()));
+
+        service.getHistory(OWNER_ID, STORE_ID, null, null, null, 0, 20);
+
+        ArgumentCaptor<LocalDateTime> start = ArgumentCaptor.forClass(LocalDateTime.class);
+        ArgumentCaptor<LocalDateTime> end = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(orderRepository).findHistory(eq(STORE_ID), start.capture(), end.capture(), any());
+        LocalDate today = service.today();
+        assertThat(start.getValue()).isEqualTo(today.minusDays(6).atStartOfDay());
+        assertThat(end.getValue()).isEqualTo(today.plusDays(1).atStartOfDay());
+    }
+
+    @Test
+    @DisplayName("기간이 거꾸로이거나 31일을 넘거나, 상태·페이지 값이 틀리면 400")
+    void historyInvalidInput() {
+        LocalDate day = LocalDate.of(2026, 11, 30);
+        assertError(() -> service.getHistory(OWNER_ID, STORE_ID, day, day.minusDays(1), null, 0, 20), OwnerErrorCode.ORDER_INVALID_PERIOD);
+        assertError(() -> service.getHistory(OWNER_ID, STORE_ID, day.minusDays(31), day, null, 0, 20), OwnerErrorCode.ORDER_INVALID_PERIOD);
+        assertError(() -> service.getHistory(OWNER_ID, STORE_ID, day, day, "DONE", 0, 20), OwnerErrorCode.ORDER_INVALID_STATUS);
+        assertError(() -> service.getHistory(OWNER_ID, STORE_ID, day, day, null, -1, 20), OwnerErrorCode.ORDER_INVALID_PAGE);
+        assertError(() -> service.getHistory(OWNER_ID, STORE_ID, day, day, null, 0, 51), OwnerErrorCode.ORDER_INVALID_PAGE);
+    }
+
+    @Test
+    @DisplayName("다른 가게 주문 상세는 403, 없는 주문은 404")
+    void detailNotMine() {
+        OrderEntity order = order(2L);
+        given(orderRepository.findById(10L)).willReturn(Optional.of(order));
+        given(orderRepository.findById(99L)).willReturn(Optional.empty());
+
+        assertError(() -> service.getDetail(OWNER_ID, 10L), OwnerErrorCode.ORDER_NOT_OWNER);
+        assertError(() -> service.getDetail(OWNER_ID, 99L), OwnerErrorCode.ORDER_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("오늘 요약: 주문 수는 전체, 매출은 접수 이후 상태만, 취소·거절은 따로 센다")
+    void todaySummary() {
+        given(orderRepository.sumByStatus(eq(STORE_ID), any(), any())).willReturn(List.of(
+                new Object[]{OrderStatus.PENDING, 1L, 15000L},
+                new Object[]{OrderStatus.ACCEPTED, 2L, 40000L},
+                new Object[]{OrderStatus.COOKED, 1L, 23000L},
+                new Object[]{OrderStatus.CANCELED, 1L, 18000L},
+                new Object[]{OrderStatus.REJECTED, 2L, 30000L}));
+
+        OwnerOrderTodaySummaryDto summary = service.getTodaySummary(OWNER_ID, STORE_ID);
+
+        verify(storeService).checkMyStore(OWNER_ID, STORE_ID);
+        assertThat(summary.getOrderCount()).isEqualTo(7);
+        assertThat(summary.getSalesAmount()).isEqualTo(63000);
+        assertThat(summary.getCanceledCount()).isEqualTo(1);
+        assertThat(summary.getRejectedCount()).isEqualTo(2);
+    }
+}
