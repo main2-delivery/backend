@@ -109,6 +109,11 @@ public class StoreService {
         return StoreStatusResponseDto.from(store);
     }
 
+    // 6. 내 가게인지 확인만 (주문 접수 SSE 구독·진행 중 주문 조회에서 사용)
+    public void checkMyStore(Long ownerId, Long storeId) {
+        findMyStore(ownerId, storeId);
+    }
+
     // 없는 가게는 404, 다른 업주의 가게는 403
     private StoreEntity findMyStore(Long ownerId, Long storeId) {
         StoreEntity store = storeRepository.findById(storeId)

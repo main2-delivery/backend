@@ -1,0 +1,80 @@
+package com.main2.delivery.owner.controller.order;
+
+import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.common.response.ApiResponse;
+import com.main2.delivery.common.security.LoginUser;
+import com.main2.delivery.owner.dto.order.OrderAcceptRequestDto;
+import com.main2.delivery.owner.dto.order.OrderRejectRequestDto;
+import com.main2.delivery.owner.dto.order.OrderStatusResponseDto;
+import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
+import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.service.order.OwnerOrderService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
+
+import java.util.List;
+
+// 점주 주문 접수 API: 실시간 구독, 진행 중 주문, 접수·거절·조리 완료
+@RestController
+@RequiredArgsConstructor
+@RequestMapping("/api/owner")
+public class OwnerOrderController {
+
+    private final OwnerOrderService ownerOrderService;
+
+    // 1. 실시간 구독 (SSE). ApiResponse 로 감싸지 않고 이벤트 스트림 그대로
+    @GetMapping(value = "/stores/{storeId}/orders/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
+    public SseEmitter subscribe(@AuthenticationPrincipal LoginUser user, @PathVariable Long storeId) {
+        return ownerOrderService.subscribe(loginOwnerId(user), storeId);
+    }
+
+    // 2. 진행 중 주문 (PENDING·ACCEPTED·COOKING·COOKED, 먼저 들어온 순)
+    @GetMapping("/stores/{storeId}/orders/active")
+    public ApiResponse<List<OwnerOrderResponseDto>> getActiveOrders(@AuthenticationPrincipal LoginUser user,
+                                                                    @PathVariable Long storeId) {
+        return ApiResponse.ok(ownerOrderService.getActiveOrders(loginOwnerId(user), storeId));
+    }
+
+    // 3. 접수
+    @PostMapping("/orders/{orderId}/accept")
+    public ApiResponse<OrderStatusResponseDto> accept(@AuthenticationPrincipal LoginUser user,
+                                                      @PathVariable Long orderId,
+                                                      @RequestBody OrderAcceptRequestDto request) {
+        return ApiResponse.ok(ownerOrderService.accept(loginOwnerId(user), orderId, request));
+    }
+
+    // 4. 거절
+    @PostMapping("/orders/{orderId}/reject")
+    public ApiResponse<OrderStatusResponseDto> reject(@AuthenticationPrincipal LoginUser user,
+                                                      @PathVariable Long orderId,
+                                                      @RequestBody OrderRejectRequestDto request) {
+        return ApiResponse.ok(ownerOrderService.reject(loginOwnerId(user), orderId, request));
+    }
+
+    // 5. 조리 완료
+    @PostMapping("/orders/{orderId}/cooked")
+    public ApiResponse<OrderStatusResponseDto> cooked(@AuthenticationPrincipal LoginUser user,
+                                                      @PathVariable Long orderId) {
+        return ApiResponse.ok(ownerOrderService.cooked(loginOwnerId(user), orderId));
+    }
+
+    // 로그인 업주 id (고객·업주 id 가 겹치므로 역할을 같이 확인. #32 이후 주소 규칙으로 막히면 지워도 됨)
+    private Long loginOwnerId(LoginUser user) {
+        if (user == null) {
+            throw new BusinessException(CommonErrorCode.COMMON_UNAUTHORIZED);
+        }
+        if (!user.isOwner()) {
+            throw new BusinessException(OwnerErrorCode.OWNER_ROLE_REQUIRED);
+        }
+        return user.id();
+    }
+}

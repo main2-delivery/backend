@@ -1,0 +1,86 @@
+package com.main2.delivery.owner.service.order;
+
+import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.event.OrderEvent;
+import com.main2.delivery.core.event.OrderEventType;
+import com.main2.delivery.owner.dto.menu.MenuFlagRequest;
+import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.menu.MenuService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+// 주문 상태 변경 (트랜잭션 단위). 낙관적 락 예외는 커밋 때 터지므로 바깥(OwnerOrderService)에서 잡는다
+@Component
+@RequiredArgsConstructor
+public class OwnerOrderChanger {
+
+    private final OrderRepository orderRepository;
+    private final MenuService menuService;
+    private final ApplicationEventPublisher eventPublisher;
+
+    // 접수: PENDING → ACCEPTED
+    @Transactional
+    public OrderEntity accept(Long ownerId, Long orderId, int cookingMinutes) {
+        OrderEntity order = findMyOrder(ownerId, orderId);
+        requireStatus(order, Set.of(OrderStatus.PENDING));
+        order.setStatus(OrderStatus.ACCEPTED);
+        order.setAcceptedAt(LocalDateTime.now());
+        eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_ACCEPTED, order, Map.of("cookingMinutes", cookingMinutes)));
+        return order;
+    }
+
+    // 거절: PENDING → REJECTED (품절 메뉴를 넘기면 같은 트랜잭션에서 품절 처리)
+    @Transactional
+    public OrderEntity reject(Long ownerId, Long orderId, String reason, List<Long> soldoutMenuIds) {
+        OrderEntity order = findMyOrder(ownerId, orderId);
+        requireStatus(order, Set.of(OrderStatus.PENDING));
+        order.setStatus(OrderStatus.REJECTED);
+        order.setCancelReason(reason);
+        order.setCanceledAt(LocalDateTime.now());
+        if (soldoutMenuIds != null) {
+            MenuFlagRequest soldOut = new MenuFlagRequest();
+            soldOut.setValue(true);
+            soldoutMenuIds.forEach(menuId -> menuService.changeSoldOut(ownerId, menuId, soldOut));
+        }
+        eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_REJECTED, order, Map.of("reason", reason)));
+        return order;
+    }
+
+    // 조리 완료: ACCEPTED·COOKING → COOKED
+    @Transactional
+    public OrderEntity cooked(Long ownerId, Long orderId) {
+        OrderEntity order = findMyOrder(ownerId, orderId);
+        requireStatus(order, Set.of(OrderStatus.ACCEPTED, OrderStatus.COOKING));
+        order.setStatus(OrderStatus.COOKED);
+        order.setCookedAt(LocalDateTime.now());
+        eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_COOKED, order, Map.of()));
+        return order;
+    }
+
+    // 없는 주문 404, 다른 가게 주문 403
+    private OrderEntity findMyOrder(Long ownerId, Long orderId) {
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BusinessException(OwnerErrorCode.ORDER_NOT_FOUND));
+        if (order.getStore().getOwner() == null || !order.getStore().getOwner().getId().equals(ownerId)) {
+            throw new BusinessException(OwnerErrorCode.ORDER_NOT_OWNER);
+        }
+        return order;
+    }
+
+    // 허용된 상태에서만 바꿀 수 있다 (단계 건너뛰기·이미 끝난 주문은 409)
+    private void requireStatus(OrderEntity order, Set<OrderStatus> allowed) {
+        if (!allowed.contains(order.getStatus())) {
+            throw new BusinessException(OwnerErrorCode.ORDER_INVALID_TRANSITION);
+        }
+    }
+}

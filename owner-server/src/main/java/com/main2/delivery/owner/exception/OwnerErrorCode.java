@@ -31,7 +31,14 @@ public enum OwnerErrorCode implements ErrorCode {
     IMAGE_EMPTY(HttpStatus.BAD_REQUEST, "업로드할 이미지 파일을 넣어 주세요."),
     IMAGE_INVALID_TYPE(HttpStatus.BAD_REQUEST, "jpg, png, webp, gif 이미지만 올릴 수 있습니다."),
     IMAGE_TOO_LARGE(HttpStatus.BAD_REQUEST, "이미지는 5MB까지 올릴 수 있습니다."),
-    IMAGE_SAVE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "이미지를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    IMAGE_SAVE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "이미지를 저장하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+
+    ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."),
+    ORDER_NOT_OWNER(HttpStatus.FORBIDDEN, "내 가게 주문이 아닙니다."),
+    ORDER_INVALID_TRANSITION(HttpStatus.CONFLICT, "지금 주문 상태에서는 할 수 없는 처리입니다."),
+    ORDER_CONCURRENT_UPDATE(HttpStatus.CONFLICT, "주문 상태가 방금 바뀌었습니다. 다시 확인해 주세요."),
+    ORDER_INVALID_COOKING_MINUTES(HttpStatus.BAD_REQUEST, "조리 예상 시간은 1~180분으로 입력해 주세요."),
+    ORDER_INVALID_REJECT_REASON(HttpStatus.BAD_REQUEST, "거절 사유를 1~255자로 입력해 주세요.");
 
     private final HttpStatus status;
     private final String message;
