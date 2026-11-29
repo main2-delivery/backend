@@ -12,6 +12,7 @@ import com.main2.delivery.core.entity.UserEntity;
 import com.main2.delivery.customer.dto.auth.CustomerSignupRequest;
 import com.main2.delivery.customer.dto.auth.CustomerSignupResponse;
 import com.main2.delivery.customer.repository.user.UserRepository;
+import com.main2.delivery.customer.dto.auth.CustomerMeResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -55,6 +56,15 @@ public class CustomerAuthService {
             throw new BusinessException(duplicateCode(e));
         }
         return new CustomerSignupResponse(user.getId());
+    }
+
+    @Transactional(readOnly = true)
+    public CustomerMeResponse me(Long userId){
+        UserEntity user = userRepository.findById(userId).orElse(null);
+        if(user == null || !"ACTIVE".equals(user.getStatus())){
+            throw new BusinessException(AuthErrorCode.AUTH_TOKEN_INVALID);
+        }
+        return new CustomerMeResponse(user);
     }
 
     private AuthErrorCode duplicateCode(DataIntegrityViolationException e){
