@@ -49,11 +49,14 @@ public class SecurityConfig {
                         UsernamePasswordAuthenticationFilter.class);
                 }
 
-                if ( devHeaderEnabled){
-                    http.addFilterBefore(
-                        new DevHeaderAuthenticationFilter(errorResponder), 
-                        UsernamePasswordAuthenticationFilter.class
-                    );
+                if (devHeaderEnabled) {
+                    DevHeaderAuthenticationFilter devHeaderFilter = new DevHeaderAuthenticationFilter(errorResponder);
+                    if (jwtTokenProvider != null) {
+                        // 쿠키 필터 바로 뒤: 쿠키 로그인이 있으면 헤더 필터는 건너뜀
+                        http.addFilterAfter(devHeaderFilter, JwtCookieAuthenticationFilter.class);
+                    } else {
+                        http.addFilterBefore(devHeaderFilter, UsernamePasswordAuthenticationFilter.class);
+                    }
                 }
                 return  http.build();
             }
