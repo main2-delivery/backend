@@ -1,0 +1,20 @@
+package com.main2.delivery.store.exception;
+
+import com.main2.delivery.common.exception.ErrorCode;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
+
+// 매장 관리 서버 에러 코드 (공통 코드는 common 의 CommonErrorCode 사용)
+@Getter
+@RequiredArgsConstructor
+public enum StoreErrorCode implements ErrorCode {
+
+    OWNER_ROLE_REQUIRED(HttpStatus.FORBIDDEN, "업주 계정만 사용할 수 있습니다."),
+    STORE_NOT_OWNER(HttpStatus.FORBIDDEN, "내 가게가 아닙니다."),
+    TENANT_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 매장 관리 시스템에 가입한 가게입니다."),
+    TENANT_MIGRATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "매장 데이터 공간을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
+
+    private final HttpStatus status;
+    private final String message;
+}
