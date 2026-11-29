@@ -6,6 +6,8 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.assertj.core.api.Assertions.assertThatCode;
+import static org.mockito.ArgumentMatchers.anyString;
 
 import java.time.Duration;
 
@@ -126,5 +128,29 @@ class CustomerTokenServiceTest {
                 .extracting("errorCode")
                 .isEqualTo(AuthErrorCode.AUTH_REFRESH_INVALID);
         verify(refreshTokenRepository, never()).consume(any());
+    }
+
+    @Test
+    @DisplayName("로그아웃: 정상 리프레시면 그 번호를 Redis에서 지운다")
+    void logout_deletesTokenId() {
+        String refresh = jwtTokenProvider.createRefreshToken(5L, "jti-1");
+
+        service.logout(refresh);
+
+        verify(refreshTokenRepository).delete("jti-1");
+    }
+
+    @Test
+    @DisplayName("로그아웃: 토큰이 없거나 이상해도 예외 없이 끝나고, Redis는 건드리지 않는다")
+    void logout_invalidToken_noError() {
+        JwtTokenProvider owner = new JwtTokenProvider("owner-test-secret-0123456789-abcdefghij", Role.OWNER,
+                Duration.ofMinutes(30), Duration.ofDays(7));
+
+        assertThatCode(() -> service.logout(null)).doesNotThrowAnyException();
+        assertThatCode(() -> service.logout("  ")).doesNotThrowAnyException();
+        assertThatCode(() -> service.logout(jwtTokenProvider.createAccessToken(5L))).doesNotThrowAnyException();
+        assertThatCode(() -> service.logout(owner.createRefreshToken(5L, "owner-jti"))).doesNotThrowAnyException();
+
+        verify(refreshTokenRepository, never()).delete(anyString());
     }
 }
