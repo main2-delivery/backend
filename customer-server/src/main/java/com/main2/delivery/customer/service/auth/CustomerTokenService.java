@@ -62,6 +62,11 @@ public class CustomerTokenService {
             jwtTokenProvider.createRefreshToken(userId, newTokenId));
     }
 
+    // 로그아웃: 리프레시 번호를 폐기 (토큰이 없거나 이상해도 실패시키지 않음)
+    public void logout(String refreshToken){
+        throw new UnsupportedOperationException("TDD: 테스트 먼저, 구현은 다음 단계");
+    }
+    
     private BusinessException refreshInvaild(){
         return new BusinessException(AuthErrorCode.AUTH_REFRESH_INVALID);
     }
