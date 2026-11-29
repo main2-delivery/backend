@@ -51,3 +51,9 @@ ddip:
   auth:
     dev-header:
       enabled: true   # Security 적용 전 개발용 테스트 헤더 인증. DUDU-32(JWT) 적용 시 false
+  jwt:
+    # 로컬·CI용 기본값. 배포에서는 반드시 환경변수로 바꿀 것 (32바이트 이상, 고객 키와 다르게)
+    secret: ${OWNER_JWT_SECRET:local-owner-jwt-secret-0123456789-abcdefgh}
+    access-ttl: 30m
+    refresh-ttl: 7d   # 업주는 공용 PC·민감 기능이라 고객(14일)보다 짧게
+    cookie-secure: ${JWT_COOKIE_SECURE:false}
