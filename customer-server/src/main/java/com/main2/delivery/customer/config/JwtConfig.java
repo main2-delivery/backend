@@ -16,7 +16,7 @@ public class JwtConfig {
 
     @Bean
     JwtTokenProvider jwtTokenProvider(
-            @Value("{$ddip.jwt.secret}") String secret,
+            @Value("${ddip.jwt.secret}") String secret,
             @Value("${ddip.jwt.access-ttl}") Duration accessTtl, // "30m" → 30분으로 자동 변환
             @Value("${ddip.jwt.refresh-ttl}") Duration refreshTtl) {
         return new JwtTokenProvider(secret, Role.CUSTOMER, accessTtl, refreshTtl);
