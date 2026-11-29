@@ -14,12 +14,6 @@ import com.main2.delivery.common.type.Role;
 @Configuration
 public class JwtConfig {
 
-    private final JwtTokenProvider jwtTokenProvider;
-
-    JwtConfig(JwtTokenProvider jwtTokenProvider) {
-        this.jwtTokenProvider = jwtTokenProvider;
-    }
-
     @Bean
     JwtTokenProvider jwtTokenProvider(
             @Value("${ddip.jwt.secret}") String secret,
@@ -31,8 +25,10 @@ public class JwtConfig {
     @Bean
     AuthCookies authCookies(
             JwtTokenProvider jwtTokenProvider,
-            @Value("${ddip.jwt.cookie-secure:flase}") boolean secrure) {
-        return new AuthCookies(secrure, "/api/owner/auth",
+            @Value("${ddip.jwt.cookie-secure:false}") boolean secure) {
+        return new AuthCookies(secure, "/api/owner/auth",
                 jwtTokenProvider.getAccessTtl(), jwtTokenProvider.getRefreshTtl());
     }
+
+
 }
