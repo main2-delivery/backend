@@ -28,14 +28,14 @@ public class CustomerTokenService {
         Jwt jwt = verifyRefreshToken(refreshToken);
 
         if (jwt == null){
-            throw refreshInvaild();
+            throw refreshInvalid();
         }
 
         // 번호를 꺼내면서 지움 -> 같은 토큰으로 두 번째 요청은 null
         Long userId = Long.valueOf(jwt.getSubject());
         Long savedUserId = refreshTokenRepository.consume(jwt.getId());
         if(savedUserId == null || !savedUserId.equals(userId)){
-            throw refreshInvaild();
+            throw refreshInvalid();
         }
 
         // 새 번호로 다시 발급 (회전)
@@ -84,7 +84,7 @@ public class CustomerTokenService {
         return jwt;
     }
 
-    private BusinessException refreshInvaild(){
+    private BusinessException refreshInvalid(){
         return new BusinessException(AuthErrorCode.AUTH_REFRESH_INVALID);
     }
 }
