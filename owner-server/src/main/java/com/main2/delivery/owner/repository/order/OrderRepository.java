@@ -38,4 +38,20 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     List<Object[]> sumByStatus(@Param("storeId") Long storeId,
                                @Param("start") LocalDateTime start,
                                @Param("end") LocalDateTime end);
+
+    // 기간 안 시간대별 주문 수 → [시(0~23), 주문 수]
+    @Query("select extract(hour from o.createdAt), count(o) from OrderEntity o"
+            + " where o.store.id = :storeId and o.createdAt >= :start and o.createdAt < :end"
+            + " group by extract(hour from o.createdAt)")
+    List<Object[]> countByHour(@Param("storeId") Long storeId,
+                               @Param("start") LocalDateTime start,
+                               @Param("end") LocalDateTime end);
+
+    // 기간 안 조리 완료된 주문의 접수·조리 완료 시각 → [acceptedAt, cookedAt] (평균 조리 시간 계산용)
+    @Query("select o.acceptedAt, o.cookedAt from OrderEntity o"
+            + " where o.store.id = :storeId and o.createdAt >= :start and o.createdAt < :end"
+            + " and o.acceptedAt is not null and o.cookedAt is not null")
+    List<Object[]> findCookTimes(@Param("storeId") Long storeId,
+                                 @Param("start") LocalDateTime start,
+                                 @Param("end") LocalDateTime end);
 }

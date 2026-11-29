@@ -22,6 +22,7 @@ public class OwnerOrderHistoryItemDto {
     private int totalPrice;
     private String menuSummary;     // "김치찌개 외 2개"
     private int itemCount;
+    private String paymentMethod;
 
     public static OwnerOrderHistoryItemDto from(OrderEntity order, List<OrderItemEntity> items) {
         String menuSummary = items.isEmpty() ? "" : items.get(0).getMenuName();
@@ -35,6 +36,7 @@ public class OwnerOrderHistoryItemDto {
                 .totalPrice(order.getTotalPrice())
                 .menuSummary(menuSummary)
                 .itemCount(items.size())
+                .paymentMethod(order.getPaymentMethod())
                 .build();
     }
 }
