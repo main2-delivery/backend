@@ -22,13 +22,14 @@ public class RefreshTokenRedisRepository {
         redis.opsForValue().set(key(tokenId), ownerId.toString(), ttl);
     }
 
-    // 재발급할 때 확인 (#32). 없으면 null = 로그아웃했거나 만료된 토큰
-    public Long findOwnerId(String tokenId){
-        String value = redis.opsForValue().get(key(tokenId));
+    // 번호를 꺼내면서 바로 지움 (Redis GETDEL, 한 번에 처리됨)
+    // 같은 리프레시로 동시에 두 요청이 와도 한 요청만 ownerId를 받고, 나머지는 null
+    public Long consume(String tokenId) {
+        String value = redis.opsForValue().getAndDelete(key(tokenId));
         return value == null ? null : Long.valueOf(value);
     }
 
-    // 로그아웃,재발급 때 폐기 (#32)
+    // 로그아웃 때 폐기 (재발급은 consume이 꺼내면서 지움)
     public void delete(String tokenId){
         redis.delete(key(tokenId));
     }
