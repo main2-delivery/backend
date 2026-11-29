@@ -4,6 +4,25 @@ server:
 spring:
   application:
     name: store-server
+  # ← 추가: backend/.env 를 읽음 (owner-server와 같은 방식)
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  # ← 추가: 공통 스키마 ddip_saas 에 접속. 없으면 만들어 줌
+  datasource:
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/ddip_saas?createDatabaseIfNotExist=true&serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: ${SAAS_DB_USER:ddip_saas}
+    password: ${SAAS_DB_PASSWORD:ddip_saas}
+    hikari:
+      maximum-pool-size: 10   # 연결 풀 크기 고정
+  # ← 추가: 공통 스키마용 SQL만 실행
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/common
+  # ← 추가: 테이블은 Flyway가 만들고 JPA는 검사만
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
 
 management:
   endpoints:
