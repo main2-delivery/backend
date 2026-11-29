@@ -64,9 +64,27 @@ public class CustomerTokenService {
 
     // 로그아웃: 리프레시 번호를 폐기 (토큰이 없거나 이상해도 실패시키지 않음)
     public void logout(String refreshToken){
-        throw new UnsupportedOperationException("TDD: 테스트 먼저, 구현은 다음 단계");
+        if (refreshToken == null || refreshToken.isBlank()){
+            return;
+        }
+
+        Jwt jwt;
+        try{
+            jwt = jwtTokenProvider.decode(refreshToken);
+        }catch(JwtException e){
+            return; // 위조,다른 서버,만료: 지울 번호를 믿을 수 없음 (만료면 Redis에서 이미 제거)
+        }
+
+        if(!JwtTokenProvider.REFRESH.equals(jwt.getClaimAsString(JwtTokenProvider.TYPE_CLAIM))
+                || jwt.getId() == null){
+            return ;
+        }
+
+        refreshTokenRepository.delete(jwt.getId());
+
+
     }
-    
+
     private BusinessException refreshInvaild(){
         return new BusinessException(AuthErrorCode.AUTH_REFRESH_INVALID);
     }
