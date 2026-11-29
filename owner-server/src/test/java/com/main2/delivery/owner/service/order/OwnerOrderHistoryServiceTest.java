@@ -38,9 +38,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.verify;
 
 // 주문 내역·상세·오늘 요약 규칙 확인 (DB 없이 가짜 리포지토리로 실행)
@@ -160,5 +162,38 @@ class OwnerOrderHistoryServiceTest {
         assertThat(summary.getSalesAmount()).isEqualTo(63000);
         assertThat(summary.getCanceledCount()).isEqualTo(1);
         assertThat(summary.getRejectedCount()).isEqualTo(2);
+        assertThat(summary.getAvgCookMinutes()).isNull();   // 조리 완료 주문이 없으면 null
+    }
+
+    @Test
+    @DisplayName("오늘 요약: 어제는 같은 시각까지만 비교하고, 시간대는 시 순서, 인기 메뉴는 5개까지, 평균 조리 시간은 분 단위")
+    void todaySummaryDetail() {
+        LocalDateTime now = LocalDateTime.of(2026, 11, 29, 14, 30);
+        OwnerOrderHistoryService fixed = spy(service);
+        doReturn(now).when(fixed).now();
+        LocalDateTime todayStart = LocalDateTime.of(2026, 11, 29, 0, 0);
+        given(orderRepository.sumByStatus(STORE_ID, todayStart, todayStart.plusDays(1)))
+                .willReturn(List.<Object[]>of(new Object[]{OrderStatus.ACCEPTED, 3L, 60000L}));
+        given(orderRepository.sumByStatus(STORE_ID, todayStart.minusDays(1), now.minusDays(1)))
+                .willReturn(List.<Object[]>of(new Object[]{OrderStatus.COOKED, 2L, 45000L}));
+        given(orderRepository.countByHour(STORE_ID, todayStart, todayStart.plusDays(1)))
+                .willReturn(List.of(new Object[]{13, 2L}, new Object[]{11, 1L}));
+        given(orderItemRepository.sumByMenu(eq(STORE_ID), eq(todayStart), eq(todayStart.plusDays(1)), any()))
+                .willReturn(List.of(new Object[]{"A", 9L, 90000L}, new Object[]{"B", 8L, 1L}, new Object[]{"C", 7L, 1L},
+                        new Object[]{"D", 6L, 1L}, new Object[]{"E", 5L, 1L}, new Object[]{"F", 4L, 1L}));
+        given(orderRepository.findCookTimes(STORE_ID, todayStart, todayStart.plusDays(1))).willReturn(List.of(
+                new Object[]{now.minusMinutes(40), now.minusMinutes(28)},     // 12분
+                new Object[]{now.minusMinutes(30), now.minusMinutes(11)}));   // 19분
+
+        OwnerOrderTodaySummaryDto summary = fixed.getTodaySummary(OWNER_ID, STORE_ID);
+
+        assertThat(summary.getDate()).isEqualTo(LocalDate.of(2026, 11, 29));
+        assertThat(summary.getSalesAmount()).isEqualTo(60000);
+        assertThat(summary.getYesterdayOrderCount()).isEqualTo(2);
+        assertThat(summary.getYesterdaySalesAmount()).isEqualTo(45000);
+        assertThat(summary.getHourly()).extracting("hour").containsExactly(11, 13);
+        assertThat(summary.getPopularMenus()).hasSize(5);
+        assertThat(summary.getPopularMenus().get(0).getName()).isEqualTo("A");
+        assertThat(summary.getAvgCookMinutes()).isEqualTo(16);   // (12 + 19) / 2 = 15.5 → 16
     }
 }
