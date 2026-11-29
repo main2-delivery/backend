@@ -24,7 +24,7 @@ public class RefreshTokenRedisRepository {
 
     // 재발급할 때 확인 (#32). 없으면 null = 로그아웃했거나 만료된 토큰
     public Long findOwnerId(String tokenId){
-        String value = redis.opsForValue().get(ket(tokenId));
+        String value = redis.opsForValue().get(key(tokenId));
         return value == null ? null : Long.valueOf(value);
     }
 
@@ -32,7 +32,7 @@ public class RefreshTokenRedisRepository {
     public void delete(String tokenId){
         redis.delete(key(tokenId));
     }
-    
+
     private String key(String tokenId){
         return PREFIX + tokenId;
     }
