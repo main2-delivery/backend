@@ -56,6 +56,10 @@ public class JwtCookieAuthenticationFilter extends OncePerRequestFilter {
             request.setAttribute(ERROR_ATTRIBUTE, 
                 isExpired(e) ? AuthErrorCode.AUTH_TOKEN_EXPIRED : AuthErrorCode.AUTH_TOKEN_INVALID);
             return;
+        }catch (JwtException e){
+            // 서명이 안 맞음(위조,다른 서버 토큰) 또는 형식이 깨짐
+            request.setAttribute(ERROR_ATTRIBUTE, AuthErrorCode.AUTH_TOKEN_INVALID);           
+            return ;
         }
 
         String type = jwt.getClaimAsString(JwtTokenProvider.TYPE_CLAIM);
