@@ -35,7 +35,7 @@ public class OwnerLoginService {
     // 로그인 : 아이디,비밀번호,탈퇴 중 무엇이 틀려도 같은 401 (어느 쪽인지 알려 주지 않음)
     @Transactional(readOnly = true)
     public IssuedTokens login(OwnerLoginRequest req){
-        OwnerEntity owner = ownerRepository.findByLoginId(req.getLoginId()).orElse(null);;
+        OwnerEntity owner = ownerRepository.findByLoginId(req.getLoginId()).orElse(null);
 
         if(owner == null){
             passwordEncoder.matches(req.getPassword(), DUMMY_HASH); // 결과는 안 씀, 시간 맞추기용
