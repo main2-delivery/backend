@@ -116,10 +116,10 @@ class StoreControllerTest {
     void requiresOwner() throws Exception {
         mockMvc.perform(get("/api/owner/stores"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ROLE_REQUIRED"));
+                .andExpect(jsonPath("$.error.code").value("COMMON_FORBIDDEN"));
         mockMvc.perform(get("/api/owner/stores").header("X-Test-User-Id", "1").header("X-Test-Role", "CUSTOMER"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ROLE_REQUIRED"));
+                .andExpect(jsonPath("$.error.code").value("COMMON_FORBIDDEN"));
     }
 
     @Test
