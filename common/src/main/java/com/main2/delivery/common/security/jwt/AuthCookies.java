@@ -35,6 +35,15 @@ public class AuthCookies {
         return build(REFRESH_COOKIE, token, refreshPath, refreshTtl);
     }
 
+    // 로그아웃: 같은 이름,경로로 수명 0인 빈 쿠키를 보내면 브라우저가 지움
+    public ResponseCookie expireAccess(){
+        return build(ACCESS_COOKIE, "", "/", Duration.ZERO);
+    }
+
+    public ResponseCookie expireRefresh(){
+        return build(REFRESH_COOKIE, "", refreshPath, Duration.ZERO);
+    }
+
     private ResponseCookie build(String name, String value, String path, Duration maxAge){
         return ResponseCookie.from(name, value)
                 .httpOnly(true)
