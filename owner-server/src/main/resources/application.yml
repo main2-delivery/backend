@@ -61,7 +61,7 @@ management:
 ddip:
   auth:
     dev-header:
-      enabled: false   # #32 PR C부터 쿠키 로그인만 사용. 테스트에서는 properties로 켬
+      enabled: ${DEV_HEADER_ENABLED:false}   # 기본 꺼짐(쿠키 로그인). 로컬 .env에서만 true로 헤더 개발 가능. 배포에서는 절대 켜지 말 것
   jwt:
     # 로컬·CI용 기본값. 배포에서는 반드시 환경변수로 바꿀 것 (32바이트 이상, 고객 키와 다르게)
     secret: ${OWNER_JWT_SECRET:local-owner-jwt-secret-0123456789-abcdefgh}
