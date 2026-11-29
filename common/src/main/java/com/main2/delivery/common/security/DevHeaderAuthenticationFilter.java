@@ -36,6 +36,13 @@ public class DevHeaderAuthenticationFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response,
                                     FilterChain chain) throws ServletException, IOException {
+        
+        // 쿠키 로그인이 헤더보다 우선: 앞의 JWT 필터가 이미 사용자를 넣었으면 건너뜀
+        if(SecurityContextHolder.getContext().getAuthentication() != null){
+            chain.doFilter(request, response);
+            return;
+        }
+        
         LoginUser user;
         try {
             user = resolve(request.getHeader(USER_ID_HEADER), request.getHeader(ROLE_HEADER));
