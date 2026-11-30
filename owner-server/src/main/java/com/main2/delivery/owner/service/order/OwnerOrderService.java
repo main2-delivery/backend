@@ -11,7 +11,7 @@ import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
-import com.main2.delivery.owner.service.store.StoreService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -34,14 +34,14 @@ public class OwnerOrderService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
-    private final StoreService storeService;
+    private final StoreOwnershipChecker storeOwnershipChecker;
     private final OwnerOrderChanger ownerOrderChanger;
     private final OrderSseService orderSseService;
 
     // 1. 진행 중 주문 (화면을 새로 열거나 SSE 가 다시 붙었을 때)
     @Transactional(readOnly = true)
     public List<OwnerOrderResponseDto> getActiveOrders(Long ownerId, Long storeId) {
-        storeService.checkMyStore(ownerId, storeId);
+        storeOwnershipChecker.checkMyStore(ownerId, storeId);
         List<OrderEntity> orders = orderRepository.findByStoreIdAndStatusInOrderByIdAsc(storeId, ACTIVE);
         return toResponses(orders);
     }
