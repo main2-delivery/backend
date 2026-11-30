@@ -2,6 +2,7 @@ package com.main2.delivery.owner.service.store;
 
 import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.core.entity.StoreEntity;
+import com.main2.delivery.core.entity.StoreCategoryEntity;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
@@ -26,13 +27,16 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -43,6 +47,7 @@ class StoreServiceTest {
 
     private static final Long OWNER_ID = 1L;
     private static final Long OTHER_OWNER_ID = 2L;
+    private static final Long CATEGORY_ID = 1L;
     private static final GeoPoint POINT = new GeoPoint(new BigDecimal("37.3943000"), new BigDecimal("126.9568000"));
 
     @Mock StoreRepository storeRepository;
@@ -56,6 +61,9 @@ class StoreServiceTest {
     void setUp() {
         storeService = new StoreService(storeRepository, storeCategoryRepository, ownerRepository, geoCodingService,
                 new StoreOwnershipChecker(storeRepository));
+        // 1번 카테고리(치킨)는 있다고 둔다. 신청 전에 형식 오류로 끝나는 테스트는 안 쓰므로 lenient
+        lenient().when(storeCategoryRepository.findById(CATEGORY_ID))
+                .thenReturn(Optional.of(StoreCategoryEntity.builder().categoryName("치킨").sortOrder(1).build()));
     }
 
     private StoreCreateRequestDto createRequest() {
@@ -63,8 +71,34 @@ class StoreServiceTest {
                 .name("띱치킨 안양점")
                 .address("경기도 안양시 동안구 시민대로 100")
                 .phone("031-123-4567")
+                .categoryId(CATEGORY_ID)
                 .businessNumber("123-45-67890")
                 .build();
+    }
+
+    @Test
+    @DisplayName("가게 카테고리 없이 입점 신청하면 400 STORE_CATEGORY_REQUIRED, 가게를 만들지 않는다")
+    void apply_requiresCategory() {
+        StoreCreateRequestDto request = createRequest();
+        request.setCategoryId(null);
+
+        assertError(() -> storeService.apply(OWNER_ID, request), OwnerErrorCode.STORE_CATEGORY_REQUIRED);
+        verify(storeRepository, never()).save(any());
+        verify(geoCodingService, never()).geocode(anyString());
+    }
+
+    @Test
+    @DisplayName("가게 카테고리 목록은 화면 순서(sortOrder)대로 번호·이름을 돌려준다")
+    void getCategories() {
+        StoreCategoryEntity chicken = StoreCategoryEntity.builder().categoryName("치킨").sortOrder(1).build();
+        StoreCategoryEntity pizza = StoreCategoryEntity.builder().categoryName("피자").sortOrder(2).build();
+        ReflectionTestUtils.setField(chicken, "id", 1L);
+        ReflectionTestUtils.setField(pizza, "id", 2L);
+        given(storeCategoryRepository.findAllByOrderBySortOrderAscIdAsc()).willReturn(List.of(chicken, pizza));
+
+        assertThat(storeService.getCategories())
+                .extracting("categoryId", "categoryName")
+                .containsExactly(tuple(1L, "치킨"), tuple(2L, "피자"));
     }
 
     private StoreUpdateRequestDto updateRequest() {
