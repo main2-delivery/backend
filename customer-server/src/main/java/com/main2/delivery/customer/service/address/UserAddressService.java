@@ -78,6 +78,11 @@ public class UserAddressService {
     @Transactional
     public void delete(Long userId, Long addressId) {
         UserAddressEntity entity = findMine(userId, addressId);
+        // 주소가 1개뿐이면 지울 수 없음 (주소가 0개가 되면 기본 주소도 없어지므로)
+        if (addressRepository.countByUserId(userId) <= 1) {
+            throw new BusinessException(CommonErrorCode.COMMON_CONFLICT,
+                "배달 주소는 최소 1개 있어야 해요");
+        }
         boolean wasDefault = entity.isDefaultAddress();
         addressRepository.delete(entity);
         if (wasDefault) {
