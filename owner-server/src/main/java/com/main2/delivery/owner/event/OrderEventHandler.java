@@ -1,0 +1,69 @@
+package com.main2.delivery.owner.event;
+
+import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.core.event.OrderEvent;
+import com.main2.delivery.owner.dto.order.OrderStatusResponseDto;
+import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
+import com.main2.delivery.owner.repository.order.ProcessedEventRepository;
+import com.main2.delivery.owner.service.order.OrderSseService;
+import com.main2.delivery.owner.service.order.OwnerOrderService;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Component;
+
+// 다른 서버에서 온 주문 이벤트 처리. 처리 내용은 여기에만 둔다
+// Sprint 1: InternalOrderEventController가 호출 / Sprint 2(#57): @RabbitListener가 같은 메서드 호출
+@Slf4j
+@Component
+@RequiredArgsConstructor
+public class OrderEventHandler {
+
+    private final ProcessedEventRepository processedEventRepository;
+    private final OwnerOrderService ownerOrderService;
+    private final OrderSseService orderSseService;
+
+    public void handle(OrderEvent event) {
+        log.info("주문 이벤트 수신 eventId={} type={} orderId={} storeId={}",
+                event.eventId(), event.eventType(), event.orderId(), event.storeId());
+        checkEvent(event);
+
+        // 같은 eventId 는 한 번만 처리 (REST 재시도·MQ 재전송 대비)
+        if (!processedEventRepository.markProcessed(event.eventId())) {
+            log.info("이미 처리한 이벤트 eventId={}", event.eventId());
+            return;
+        }
+
+        switch (event.eventType()) {
+            case ORDER_CREATED -> handleCreated(event);
+            case ORDER_CANCELED -> handleCanceled(event);
+            default -> log.warn("업주 서버가 처리하지 않는 이벤트 type={}", event.eventType());
+        }
+    }
+
+    // 새 주문: 주문서를 만들어 그 가게 화면에 new-order 로 보냄
+    private void handleCreated(OrderEvent event) {
+        OwnerOrderResponseDto card = ownerOrderService.getOrderCard(event.orderId());
+        if (card == null) {
+            log.warn("새 주문을 찾을 수 없음 orderId={}", event.orderId());
+            return;
+        }
+        orderSseService.push(event.storeId(), "new-order", card);
+    }
+
+    // 접수 전 취소: 화면에서 주문을 내리도록 order-status(CANCELED) 로 보냄
+    private void handleCanceled(OrderEvent event) {
+        orderSseService.push(event.storeId(), "order-status", OrderStatusResponseDto.builder()
+                .orderId(event.orderId())
+                .status(event.status().name())
+                .reason((String) event.payload().get("reason"))
+                .build());
+    }
+
+    private void checkEvent(OrderEvent event) {
+        if (event.eventId() == null || event.eventId().isBlank() || event.eventType() == null
+                || event.orderId() == null || event.storeId() == null || event.status() == null) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "eventId, eventType, orderId, storeId, status는 필수입니다.");
+        }
+    }
+}

@@ -1,4 +1,4 @@
-# 디쉬패치 백엔드
+# 띱 백엔드
 
 위치 기반 배달 주문·배차 플랫폼. Java 17, Spring Boot 4.1.3, Gradle 멀티 모듈.
 
@@ -20,6 +20,14 @@
 접속 정보 기본값은 `docker-compose.yml`과 맞춰져 있어 `.env` 없이도 로컬에서 실행된다.
 값을 바꾸려면 `.env.example`을 `.env`로 복사해 수정한다. `.env`는 올리지 않는다.
 
+### .env 읽기와 카카오 키
+- 고객·업주 서버는 `spring.config.import`로 `backend/.env`를 직접 읽는다 (Spring은 `.env`를 자동으로 읽지 않음).
+- 주소 → 좌표 변환(`common`의 `GeoCodingService`)은 카카오 REST API 키가 필요하다. 팀 공용 키를 개인 메시지로 받아 `.env`에 넣는다.
+  ```
+  KAKAO_REST_API_KEY=받은키
+  ```
+- 키가 비어 있어도 서버는 뜬다. 이때 주소 → 좌표 변환만 실패(400)로 처리된다.
+
 ## 측정 (Before/After)
 | 도구 | 주소 | 용도 |
 |---|---|---|
@@ -39,11 +47,13 @@ k6 결과는 터미널에 요약이 나오고 Prometheus에도 쌓여 Grafana에
 `controller/order`, `service/order`, `repository/order`, `dto/order`
 엔티티는 서버 모듈이 아니라 `core-domain`에 둔다.
 
-## 로그인 없이 테스트하기
-요청 헤더에 `X-Test-User-Id`, `X-Test-Role`을 넣는다.
-
-## 서버 간 호출 (Sprint 1)
-`/internal/**` 경로, REST, 공유 키 헤더로 보호. Sprint 2에 RabbitMQ로 전환.
+## 규칙 문서
+| 문서 | 내용 |
+|---|---|
+| [docs/api-response.md](docs/api-response.md) | 응답 모양, 에러 코드 만들기·던지기, 상태 코드 고르는 기준 |
+| [docs/auth.md](docs/auth.md) | 인증·권한 사용법: 로그인 쿠키, URL 규칙, 실패 응답, 내 것인지 확인(`StoreOwnershipChecker`), 로컬 테스트 헤더 |
+| [docs/security-migration.md](docs/security-migration.md) | 시큐리티 도입 이후 팀원별 할 일 (프론트 쿠키 연동, 컨트롤러·서비스 정리) |
+| [docs/internal-events.md](docs/internal-events.md) | 서버 간 주문 이벤트(`OrderEvent`), `/internal/**` 공유 키, 새 이벤트 추가 방법 |
 
 ## 브랜치
 `main`에는 PR로만 반영한다. 작업 브랜치 이름은 `feature/번호-설명` 또는 `feature/설명` (예: `feature/33-order-create`, `feature/order-create`).

@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: customer-server
+  # backend/.env 를 읽음 (bootRun 은 모듈 폴더에서 실행되므로 ../.env 도 함께 지정)
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
   datasource:
     url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3307}/${DB_NAME:ddip}?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
     username: ${DB_USER:ddip}
@@ -29,6 +32,10 @@ internal:
   api-key: ${INTERNAL_API_KEY:local-internal-key}
   owner-base-url: ${OWNER_BASE_URL:http://localhost:8082}
 
+# 주소 → 좌표 변환 (common GeoCodingService). 키는 .env 의 KAKAO_REST_API_KEY, 없으면 변환 실패로 처리
+kakao:
+  rest-api-key: ${KAKAO_REST_API_KEY:}
+
 management:
   endpoints:
     web:
@@ -40,3 +47,13 @@ management:
     distribution:
       percentiles-histogram:
         http.server.requests: true   # 응답 시간 p95·p99 계산용
+ddip:
+  auth:
+    dev-header:
+      enabled: ${DEV_HEADER_ENABLED:false}   # 기본 꺼짐(쿠키 로그인). 로컬 .env에서만 true로 헤더 개발 가능. 배포에서는 절대 켜지 말 것
+  jwt:
+    # 로컬·CI용 기본값. 배포에서는 반드시 환경변수로 바꿀 것 (32바이트 이상)
+    secret: ${CUSTOMER_JWT_SECRET:local-customer-jwt-secret-0123456789-abcdef}
+    access-ttl: 30m
+    refresh-ttl: 14d
+    cookie-secure: ${JWT_COOKIE_SECURE:false}
