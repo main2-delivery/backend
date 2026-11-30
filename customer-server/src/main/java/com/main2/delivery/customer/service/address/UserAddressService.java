@@ -8,6 +8,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.common.geocode.GeoCodingService;
+import com.main2.delivery.common.geocode.GeoPoint;
 import com.main2.delivery.core.entity.UserAddressEntity;
 import com.main2.delivery.core.entity.UserEntity;
 import com.main2.delivery.customer.dto.address.UserAddressRequest;
@@ -23,6 +25,8 @@ public class UserAddressService {
 
     private final UserAddressRepository addressRepository;
     private final UserRepository userRepository;
+    // 카카오 주소 → 좌표 변환 (common 모듈, 앱에서 좌표 없이 주소만 보낼 때 사용)
+    private final GeoCodingService geoCodingService;
 
     // [1] 내 주소 목록
     public List<UserAddressResponse> findMyAddresses(Long userId) {
@@ -102,11 +106,20 @@ public class UserAddressService {
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_NOT_FOUND, "주소 없음"));
     }
 
-    // 필수값 확인 (없으면 400)
+    // 필수값 확인 + 좌표가 없으면 주소로 채움 (주소가 비었거나 좌표를 못 구하면 400)
     private void checkRequest(UserAddressRequest req) {
-        if (req.getAddress() == null || req.getAddress().isBlank()
-                || req.getLat() == null || req.getLng() == null) {
-            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "주소와 좌표는 필수");
+        // 주소는 꼭 있어야 한다 (좌표를 구하는 재료이기도 함)
+        if (req.getAddress() == null || req.getAddress().isBlank()) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "주소는 필수");
+        }
+        // 위도나 경도 중 하나라도 비었으면 카카오로 주소를 좌표로 바꿔서 둘 다 채운다
+        // (앱이 좌표를 같이 보내면 그 값을 그대로 쓰고 카카오는 부르지 않음)
+        if (req.getLat() == null || req.getLng() == null) {
+            GeoPoint point = geoCodingService.geocode(req.getAddress())
+                    .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT,
+                            "주소를 좌표로 바꿀 수 없어요. 주소를 확인해 주세요"));
+            req.setLat(point.getLat());
+            req.setLng(point.getLng());
         }
     }
 }
