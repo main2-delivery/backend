@@ -18,7 +18,7 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration/common
-  # ← 추가: 테이블은 Flyway가 만들고 JPA는 검사만
+  # 테이블은 Flyway가 만들고 JPA는 검사만
   jpa:
     hibernate:
       ddl-auto: validate
@@ -38,4 +38,9 @@ management:
 ddip:
   auth:
     dev-header:
-      enabled: true   # Security 적용 전 개발용 테스트 헤더 인증. DUDU-32(JWT) 적용 시 false
+      enabled: ${DEV_HEADER_ENABLED:false}   # 기본 꺼짐(쿠키 로그인). 로컬 .env에서만 true. 배포에서는 절대 켜지 말 것
+  jwt:
+    # owner-server와 반드시 같은 키 (업주 토큰을 검사하므로). 기본값도 owner-server yml과 같게
+    secret: ${OWNER_JWT_SECRET:local-owner-jwt-secret-0123456789-abcdefgh}
+    access-ttl: 30m     # 발급하지 않으므로 실제로 쓰이진 않음. 생성자 때문에 owner-server와 같은 값
+    refresh-ttl: 7d
