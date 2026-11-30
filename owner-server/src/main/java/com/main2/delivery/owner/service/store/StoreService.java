@@ -6,6 +6,7 @@ import com.main2.delivery.common.geocode.GeoPoint;
 import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.core.entity.StoreCategoryEntity;
 import com.main2.delivery.core.entity.StoreEntity;
+import com.main2.delivery.owner.dto.store.StoreCategoryResponseDto;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
@@ -45,11 +46,8 @@ public class StoreService {
         validateCreate(request);
         OwnerEntity owner = ownerRepository.findById(ownerId)
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.OWNER_NOT_FOUND));
-        StoreCategoryEntity category = null;
-        if (request.getCategoryId() != null) {
-            category = storeCategoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_CATEGORY_NOT_FOUND));
-        }
+        StoreCategoryEntity category = storeCategoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_CATEGORY_NOT_FOUND));
         GeoPoint point = geoCodingService.geocode(request.getAddress())
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_GEOCODING_FAILED));
 
@@ -110,8 +108,19 @@ public class StoreService {
         return StoreStatusResponseDto.from(store);
     }
 
+    // 6. 가게 카테고리 목록 (입점 신청 때 고르는 업종, 화면 순서대로)
+    public List<StoreCategoryResponseDto> getCategories() {
+        List<StoreCategoryResponseDto> result = new ArrayList<>();
+        storeCategoryRepository.findAllByOrderBySortOrderAscIdAsc()
+                .forEach(category -> result.add(StoreCategoryResponseDto.from(category)));
+        return result;
+    }
+
     // 입점 신청 입력값 검사
     private void validateCreate(StoreCreateRequestDto request) {
+        if (request.getCategoryId() == null) {
+            throw new BusinessException(OwnerErrorCode.STORE_CATEGORY_REQUIRED);
+        }
         if (isBlank(request.getName()) || request.getName().trim().length() > 100) {
             throw new BusinessException(OwnerErrorCode.STORE_INVALID_NAME);
         }

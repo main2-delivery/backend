@@ -5,7 +5,7 @@ import lombok.Builder;
 import lombok.Data;
 import lombok.NoArgsConstructor;
 
-// 입점 신청 요청 (categoryId 는 카테고리 목록이 정해지기 전까지 선택)
+// 입점 신청 요청 (categoryId 필수: GET /api/owner/categories 에서 고른 가게 카테고리)
 @Data
 @Builder
 @NoArgsConstructor
