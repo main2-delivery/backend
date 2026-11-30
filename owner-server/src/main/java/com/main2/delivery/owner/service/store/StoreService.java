@@ -37,6 +37,7 @@ public class StoreService {
     private final StoreCategoryRepository storeCategoryRepository;
     private final OwnerRepository ownerRepository;
     private final GeoCodingService geoCodingService;
+    private final StoreOwnershipChecker storeOwnershipChecker;
 
     // 1. 입점 신청: 주소를 좌표로 못 바꾸면 가게를 만들지 않는다
     @Transactional
@@ -77,14 +78,14 @@ public class StoreService {
 
     // 3. 가게 정보 조회
     public StoreDetailResponseDto getMyStore(Long ownerId, Long storeId) {
-        return StoreDetailResponseDto.from(findMyStore(ownerId, storeId));
+        return StoreDetailResponseDto.from(storeOwnershipChecker.findMyStore(ownerId, storeId));
     }
 
     // 4. 가게 정보 수정: 엔티티 값만 바꾸면 트랜잭션이 끝날 때 UPDATE 된다
     @Transactional
     public StoreDetailResponseDto updateMyStore(Long ownerId, Long storeId, StoreUpdateRequestDto request) {
         validateUpdate(request);
-        StoreEntity store = findMyStore(ownerId, storeId);
+        StoreEntity store = storeOwnershipChecker.findMyStore(ownerId, storeId);
         store.setStorePhone(request.getPhone());
         store.setOpenTime(request.getOpenTime());
         store.setCloseTime(request.getCloseTime());
@@ -100,28 +101,13 @@ public class StoreService {
     public StoreStatusResponseDto changeStatus(Long ownerId, Long storeId, StoreStatusRequestDto request) {
         StoreStatus next = StoreStatus.from(request == null ? null : request.getStatus())
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_INVALID_STATUS));
-        StoreEntity store = findMyStore(ownerId, storeId);
+        StoreEntity store = storeOwnershipChecker.findMyStore(ownerId, storeId);
         // 영업시간 없이 문을 열면 고객 앱에 영업시간이 비어 보이므로 OPEN 전에 입력을 요구한다
         if (next == StoreStatus.OPEN && (store.getOpenTime() == null || store.getCloseTime() == null)) {
             throw new BusinessException(OwnerErrorCode.STORE_OPEN_REQUIREMENTS_NOT_MET);
         }
         store.setStatus(next.name());   // 같은 상태로 다시 요청해도 그대로 성공 (멱등)
         return StoreStatusResponseDto.from(store);
-    }
-
-    // 6. 내 가게인지 확인만 (주문 접수 SSE 구독·진행 중 주문 조회에서 사용)
-    public void checkMyStore(Long ownerId, Long storeId) {
-        findMyStore(ownerId, storeId);
-    }
-
-    // 없는 가게는 404, 다른 업주의 가게는 403
-    private StoreEntity findMyStore(Long ownerId, Long storeId) {
-        StoreEntity store = storeRepository.findById(storeId)
-                .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_NOT_FOUND));
-        if (store.getOwner() == null || !store.getOwner().getId().equals(ownerId)) {
-            throw new BusinessException(OwnerErrorCode.STORE_NOT_OWNER);
-        }
-        return store;
     }
 
     // 입점 신청 입력값 검사

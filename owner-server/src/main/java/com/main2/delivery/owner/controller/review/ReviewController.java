@@ -1,6 +1,5 @@
 package com.main2.delivery.owner.controller.review;
 
-import java.util.List;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
@@ -15,14 +14,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
-import com.main2.delivery.common.exception.BusinessException;
-import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.owner.dto.review.ReviewPageResponse;
 import com.main2.delivery.owner.dto.review.ReviewReplyRequest;
 import com.main2.delivery.owner.dto.review.ReviewResponse;
-import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.service.review.ReviewService;
 
 import jakarta.validation.Valid;
@@ -41,7 +37,7 @@ public class ReviewController {
         @PathVariable Long storeId,
         @RequestParam(defaultValue = "false") boolean unanswered,
         @PageableDefault(size = 20, sort = {"createdAt", "id"}, direction = Sort.Direction.DESC) Pageable pageable) {
-    return ApiResponse.ok(reviewService.findReviews(loginOwnerId(user), storeId, unanswered, pageable));
+    return ApiResponse.ok(reviewService.findReviews(user.id(), storeId, unanswered, pageable));
     }
 
     @PutMapping("/reviews/{reviewId}/reply")
@@ -50,7 +46,7 @@ public class ReviewController {
         @PathVariable Long reviewId,
         @Valid @RequestBody ReviewReplyRequest req   
     ){
-        return ApiResponse.ok(reviewService.putReply(loginOwnerId(user), reviewId, req));
+        return ApiResponse.ok(reviewService.putReply(user.id(), reviewId, req));
     }
 
     @DeleteMapping("/reviews/{reviewId}/reply")
@@ -58,19 +54,8 @@ public class ReviewController {
         @AuthenticationPrincipal LoginUser user,
         @PathVariable Long reviewId
     ){
-        reviewService.deleteReply(loginOwnerId(user), reviewId);
+        reviewService.deleteReply(user.id(), reviewId);
         return ApiResponse.ok();
-    }
-
-    // 로그인 업주 id (가게·주문 컨트롤러와 같은 규칙, docs/auth.md)
-    private Long loginOwnerId(LoginUser user) {
-        if (user == null) {
-            throw new BusinessException(CommonErrorCode.COMMON_UNAUTHORIZED);
-        }
-        if (!user.isOwner()) {
-            throw new BusinessException(OwnerErrorCode.OWNER_ROLE_REQUIRED);
-        }
-        return user.id();
     }
 
 }

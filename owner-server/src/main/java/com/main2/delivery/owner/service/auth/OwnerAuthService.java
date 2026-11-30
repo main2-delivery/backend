@@ -12,6 +12,7 @@ import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.owner.dto.auth.OwnerSignupRequest;
 import com.main2.delivery.owner.dto.auth.OwnerSignupResponse;
 import com.main2.delivery.owner.repository.owner.OwnerRepository;
+import com.main2.delivery.owner.dto.auth.OwnerMeResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -50,6 +51,16 @@ public class OwnerAuthService {
             throw new BusinessException(duplicateCode(e));
         }
         return new OwnerSignupResponse(owner.getId());
+    }
+
+    // 내 정보: 토큰의 업주가 없거나 탈퇴했으면 401 (토큰은 살아 있어도 다시 로그인하게)
+    @Transactional(readOnly = true)
+    public OwnerMeResponse me(Long ownerId){
+        OwnerEntity owner = ownerRepository.findById(ownerId).orElse(null);
+        if(owner == null || !"ACTIVE".equals(owner.getStatus())){
+            throw new BusinessException(AuthErrorCode.AUTH_TOKEN_INVALID);
+        }
+        return new OwnerMeResponse(owner);
     }
 
     // 어느 UNIQUE에 걸렸는지 (V0: uk_owner_phone, V2: uk_owner_login_id)

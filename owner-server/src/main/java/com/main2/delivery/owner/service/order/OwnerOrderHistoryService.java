@@ -13,7 +13,7 @@ import com.main2.delivery.owner.dto.order.OwnerPopularMenuDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
-import com.main2.delivery.owner.service.store.StoreService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -50,12 +50,12 @@ public class OwnerOrderHistoryService {
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
-    private final StoreService storeService;
+    private final StoreOwnershipChecker storeOwnershipChecker;
 
     // 1. 주문 내역 (기간·상태 필터 + 페이지, 최근 주문부터). 기간을 안 주면 오늘 포함 최근 7일
     public OwnerOrderHistoryResponseDto getHistory(Long ownerId, Long storeId, LocalDate from, LocalDate to,
                                                    String status, int page, int size) {
-        storeService.checkMyStore(ownerId, storeId);
+        storeOwnershipChecker.checkMyStore(ownerId, storeId);
         LocalDate end = to == null ? today() : to;
         LocalDate start = from == null ? end.minusDays(6) : from;
         if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) >= MAX_PERIOD_DAYS) {
@@ -85,7 +85,7 @@ public class OwnerOrderHistoryService {
     public OwnerOrderResponseDto getDetail(Long ownerId, Long orderId) {
         OrderEntity order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.ORDER_NOT_FOUND));
-        if (order.getStore().getOwner() == null || !order.getStore().getOwner().getId().equals(ownerId)) {
+        if (!storeOwnershipChecker.isMine(order.getStore(), ownerId)) {
             throw new BusinessException(OwnerErrorCode.ORDER_NOT_OWNER);
         }
         return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId));
@@ -93,7 +93,7 @@ public class OwnerOrderHistoryService {
 
     // 3. 오늘 요약 (상태별 GROUP BY 로 주문 수·매출·취소·거절, 어제 같은 시각과 비교, 시간대별·인기 메뉴·평균 조리 시간)
     public OwnerOrderTodaySummaryDto getTodaySummary(Long ownerId, Long storeId) {
-        storeService.checkMyStore(ownerId, storeId);
+        storeOwnershipChecker.checkMyStore(ownerId, storeId);
         LocalDateTime now = now();
         LocalDateTime start = now.toLocalDate().atStartOfDay();
         LocalDateTime end = start.plusDays(1);

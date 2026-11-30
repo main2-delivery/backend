@@ -76,11 +76,11 @@ class OwnerOrderControllerTest {
     }
 
     @Test
-    @DisplayName("고객 계정으로 부르면 403 OWNER_ROLE_REQUIRED")
+    @DisplayName("고객 계정으로 부르면 403 COMMON_FORBIDDEN")
     void customerForbidden() throws Exception {
         mockMvc.perform(post("/api/owner/orders/10/cooked").header("X-Test-User-Id", "1").header("X-Test-Role", "CUSTOMER"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ROLE_REQUIRED"));
+                .andExpect(jsonPath("$.error.code").value("COMMON_FORBIDDEN"));
     }
 
     @Test

@@ -59,7 +59,8 @@ public class OrderCreator {
         }
 
         // 가게 검증: 영업 중 + 배달 반경 안
-        StoreEntity store = storeRepository.findById(storeId).orElseThrow(()->new BusinessException(OrderErrorCode.ORDER_CART_EMPTY));
+        // 가게 검증: 영업 중 + 배달 반경 안 (장바구니는 Redis라 DB를 다시 넣으면 없는 가게가 남아 있을 수 있음)
+        StoreEntity store = storeRepository.findById(storeId).orElseThrow(()->new BusinessException(OrderErrorCode.ORDER_STORE_NOT_FOUND));
         if(!"OPEN".equals(store.getStatus())){
             throw new BusinessException(OrderErrorCode.ORDER_STORE_CLOSED);
         }

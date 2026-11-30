@@ -22,12 +22,15 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.entity.StoreEntity;
+import com.main2.delivery.core.entity.UserEntity;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
 import com.main2.delivery.customer.repository.user.UserRepository;
 
 // 진짜 DB(도커 MySQL)로 돌리는 통합 테스트. 도커가 켜져 있어야 함
 // GitHub CI에는 MySQL이 없어서 CI에서는 건너뜀 (로컬에서만 실행)
+// 테스트가 쓸 고객·가게·주문을 직접 만들고 지워서, 어느 PC·어느 DB에서든 돌아감
 @SpringBootTest
 @DisabledIfEnvironmentVariable(named = "CI", matches = "true")
 class OrderCancelConcurrencyTest {
@@ -38,18 +41,38 @@ class OrderCancelConcurrencyTest {
     @Autowired StoreRepository storeRepository;
     @Autowired TransactionTemplate transactionTemplate;
 
-    private static final Long USER_ID = 1L;
-    private static final Long STORE_ID = 33167269L;
+    private Long userId;
+    private Long storeId;
     private Long orderId;
 
-    // 테스트마다 접수 대기(PENDING) 주문을 새로 하나 만듦
+    // 테스트마다 고객·가게·접수 대기(PENDING) 주문을 새로 만듦
     @BeforeEach
     void setUp() {
+        // [1] 테스트용 고객 (로그인 ID·전화번호는 UNIQUE라 매번 다른 값)
+        String suffix = UUID.randomUUID().toString().substring(0, 8);
+        UserEntity user = userRepository.save(UserEntity.builder()
+                .loginId("cc-test-" + suffix)
+                .phone("999" + String.format("%08d", Math.abs(suffix.hashCode()) % 100_000_000))
+                .passwordHash("test")
+                .name("동시성테스트")
+                .build());
+        userId = user.getId();
+
+        // [2] 테스트용 가게 (status는 DB 기본값 OPEN)
+        StoreEntity store = storeRepository.save(StoreEntity.builder()
+                .storeName("동시성 테스트 가게")
+                .address("동시성 테스트 가게 주소")
+                .lat(new BigDecimal("37.3418421"))
+                .lng(new BigDecimal("126.6866293"))
+                .build());
+        storeId = store.getId();
+
+        // [3] 접수 대기 주문
         orderId = transactionTemplate.execute(status -> {
             OrderEntity order = OrderEntity.builder()
                     .orderKey("test-" + UUID.randomUUID())
-                    .user(userRepository.getReferenceById(USER_ID))
-                    .store(storeRepository.getReferenceById(STORE_ID))
+                    .user(userRepository.getReferenceById(userId))
+                    .store(storeRepository.getReferenceById(storeId))
                     .menuAmount(26000)
                     .deliveryFee(0)
                     .deliveryAddress("동시성 테스트 주소")
@@ -61,10 +84,12 @@ class OrderCancelConcurrencyTest {
         });
     }
 
-    // 테스트로 만든 주문은 지움 (개발 DB를 더럽히지 않게)
+    // 만든 순서의 반대로 지움 (주문 → 가게 → 고객, 외래키 때문)
     @AfterEach
     void tearDown() {
-        orderRepository.deleteById(orderId);
+        if (orderId != null) orderRepository.deleteById(orderId);
+        if (storeId != null) storeRepository.deleteById(storeId);
+        if (userId != null) userRepository.deleteById(userId);
     }
 
     @Test
@@ -90,7 +115,7 @@ class OrderCancelConcurrencyTest {
                         acceptByOwner(orderId);
                         acceptSuccess.incrementAndGet();
                     } else {
-                        orderService.cancelOrder(USER_ID, orderId, null);
+                        orderService.cancelOrder(userId, orderId, null);
                         cancelSuccess.incrementAndGet();
                     }
                 } catch (Exception e) {

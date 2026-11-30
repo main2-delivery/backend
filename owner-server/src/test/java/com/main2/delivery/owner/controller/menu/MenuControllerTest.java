@@ -46,10 +46,10 @@ class MenuControllerTest {
     void requiresOwner() throws Exception {
         mockMvc.perform(get("/api/owner/stores/20/menus").header("X-Test-User-Id", "7").header("X-Test-Role", "CUSTOMER"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ROLE_REQUIRED"));
+                .andExpect(jsonPath("$.error.code").value("COMMON_FORBIDDEN"));
         mockMvc.perform(post("/api/owner/menus/5/copy"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ROLE_REQUIRED"));
+                .andExpect(jsonPath("$.error.code").value("COMMON_FORBIDDEN"));
 
         verify(menuService, never()).findMenus(anyLong(), anyLong());
         verify(menuService, never()).copyMenu(anyLong(), any());

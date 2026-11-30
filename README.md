@@ -51,7 +51,8 @@ k6 결과는 터미널에 요약이 나오고 Prometheus에도 쌓여 Grafana에
 | 문서 | 내용 |
 |---|---|
 | [docs/api-response.md](docs/api-response.md) | 응답 모양, 에러 코드 만들기·던지기, 상태 코드 고르는 기준 |
-| [docs/auth.md](docs/auth.md) | 현재 사용자 받기(`@AuthenticationPrincipal LoginUser`), 개발용 테스트 헤더, 주소 규칙 |
+| [docs/auth.md](docs/auth.md) | 인증·권한 사용법: 로그인 쿠키, URL 규칙, 실패 응답, 내 것인지 확인(`StoreOwnershipChecker`), 로컬 테스트 헤더 |
+| [docs/security-migration.md](docs/security-migration.md) | 시큐리티 도입 이후 팀원별 할 일 (프론트 쿠키 연동, 컨트롤러·서비스 정리) |
 | [docs/internal-events.md](docs/internal-events.md) | 서버 간 주문 이벤트(`OrderEvent`), `/internal/**` 공유 키, 새 이벤트 추가 방법 |
 
 ## 브랜치

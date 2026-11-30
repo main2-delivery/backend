@@ -1,7 +1,5 @@
 package com.main2.delivery.owner.controller.order;
 
-import com.main2.delivery.common.exception.BusinessException;
-import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.owner.dto.order.OrderAcceptRequestDto;
@@ -10,7 +8,6 @@ import com.main2.delivery.owner.dto.order.OrderStatusResponseDto;
 import com.main2.delivery.owner.dto.order.OwnerOrderHistoryResponseDto;
 import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.dto.order.OwnerOrderTodaySummaryDto;
-import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.service.order.OwnerOrderHistoryService;
 import com.main2.delivery.owner.service.order.OwnerOrderService;
 import lombok.RequiredArgsConstructor;
@@ -41,14 +38,14 @@ public class OwnerOrderController {
     // 1. 실시간 구독 (SSE). ApiResponse 로 감싸지 않고 이벤트 스트림 그대로
     @GetMapping(value = "/stores/{storeId}/orders/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter subscribe(@AuthenticationPrincipal LoginUser user, @PathVariable Long storeId) {
-        return ownerOrderService.subscribe(loginOwnerId(user), storeId);
+        return ownerOrderService.subscribe(user.id(), storeId);
     }
 
     // 2. 진행 중 주문 (PENDING·ACCEPTED·COOKING·COOKED, 먼저 들어온 순)
     @GetMapping("/stores/{storeId}/orders/active")
     public ApiResponse<List<OwnerOrderResponseDto>> getActiveOrders(@AuthenticationPrincipal LoginUser user,
                                                                     @PathVariable Long storeId) {
-        return ApiResponse.ok(ownerOrderService.getActiveOrders(loginOwnerId(user), storeId));
+        return ApiResponse.ok(ownerOrderService.getActiveOrders(user.id(), storeId));
     }
 
     // 3. 접수
@@ -56,7 +53,7 @@ public class OwnerOrderController {
     public ApiResponse<OrderStatusResponseDto> accept(@AuthenticationPrincipal LoginUser user,
                                                       @PathVariable Long orderId,
                                                       @RequestBody OrderAcceptRequestDto request) {
-        return ApiResponse.ok(ownerOrderService.accept(loginOwnerId(user), orderId, request));
+        return ApiResponse.ok(ownerOrderService.accept(user.id(), orderId, request));
     }
 
     // 4. 거절
@@ -64,14 +61,14 @@ public class OwnerOrderController {
     public ApiResponse<OrderStatusResponseDto> reject(@AuthenticationPrincipal LoginUser user,
                                                       @PathVariable Long orderId,
                                                       @RequestBody OrderRejectRequestDto request) {
-        return ApiResponse.ok(ownerOrderService.reject(loginOwnerId(user), orderId, request));
+        return ApiResponse.ok(ownerOrderService.reject(user.id(), orderId, request));
     }
 
     // 5. 조리 완료
     @PostMapping("/orders/{orderId}/cooked")
     public ApiResponse<OrderStatusResponseDto> cooked(@AuthenticationPrincipal LoginUser user,
                                                       @PathVariable Long orderId) {
-        return ApiResponse.ok(ownerOrderService.cooked(loginOwnerId(user), orderId));
+        return ApiResponse.ok(ownerOrderService.cooked(user.id(), orderId));
     }
 
     // 6. 주문 내역 (예: ?from=2026-11-25&to=2026-11-30&status=ACCEPTED&page=0&size=20)
@@ -83,31 +80,20 @@ public class OwnerOrderController {
                                                                 @RequestParam(required = false) String status,
                                                                 @RequestParam(defaultValue = "0") int page,
                                                                 @RequestParam(defaultValue = "20") int size) {
-        return ApiResponse.ok(ownerOrderHistoryService.getHistory(loginOwnerId(user), storeId, from, to, status, page, size));
+        return ApiResponse.ok(ownerOrderHistoryService.getHistory(user.id(), storeId, from, to, status, page, size));
     }
 
     // 7. 오늘 요약 (주문 수, 접수 기준 매출, 취소·거절 수)
     @GetMapping("/stores/{storeId}/orders/summary/today")
     public ApiResponse<OwnerOrderTodaySummaryDto> getTodaySummary(@AuthenticationPrincipal LoginUser user,
                                                                   @PathVariable Long storeId) {
-        return ApiResponse.ok(ownerOrderHistoryService.getTodaySummary(loginOwnerId(user), storeId));
+        return ApiResponse.ok(ownerOrderHistoryService.getTodaySummary(user.id(), storeId));
     }
 
     // 8. 주문 상세
     @GetMapping("/orders/{orderId}")
     public ApiResponse<OwnerOrderResponseDto> getDetail(@AuthenticationPrincipal LoginUser user,
                                                         @PathVariable Long orderId) {
-        return ApiResponse.ok(ownerOrderHistoryService.getDetail(loginOwnerId(user), orderId));
-    }
-
-    // 로그인 업주 id (고객·업주 id 가 겹치므로 역할을 같이 확인. #32 이후 주소 규칙으로 막히면 지워도 됨)
-    private Long loginOwnerId(LoginUser user) {
-        if (user == null) {
-            throw new BusinessException(CommonErrorCode.COMMON_UNAUTHORIZED);
-        }
-        if (!user.isOwner()) {
-            throw new BusinessException(OwnerErrorCode.OWNER_ROLE_REQUIRED);
-        }
-        return user.id();
+        return ApiResponse.ok(ownerOrderHistoryService.getDetail(user.id(), orderId));
     }
 }

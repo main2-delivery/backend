@@ -39,7 +39,7 @@ class ReviewControllerTest {
     void requiresOwner() throws Exception {
         mockMvc.perform(delete("/api/owner/reviews/3/reply").header("X-Test-User-Id", "7").header("X-Test-Role", "CUSTOMER"))
                 .andExpect(status().isForbidden())
-                .andExpect(jsonPath("$.error.code").value("OWNER_ROLE_REQUIRED"));
+                .andExpect(jsonPath("$.error.code").value("COMMON_FORBIDDEN"));
 
         verify(reviewService, never()).deleteReply(anyLong(), anyLong());
     }
