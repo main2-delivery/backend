@@ -16,13 +16,12 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.main2.delivery.common.exception.BusinessException;
-import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.common.exception.ErrorCode;
 import com.main2.delivery.core.entity.MenuEntity;
 import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.core.entity.StoreEntity;
@@ -30,12 +29,15 @@ import com.main2.delivery.owner.dto.menu.MenuCreateResponse;
 import com.main2.delivery.owner.dto.menu.MenuFlagRequest;
 import com.main2.delivery.owner.dto.menu.MenuRequest;
 import com.main2.delivery.owner.dto.menu.MenuResponse;
+import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.menu.MenuRepository;
 import com.main2.delivery.owner.repository.store.StoreRepository;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 
 /**
  * 메뉴 서비스 단위 테스트.
  * DB 대신 가짜 Repository(@Mock)를 써서, 로그인(JWT) 없이 ownerId만 넘겨 확인한다.
+ * 내 가게 확인은 진짜 StoreOwnershipChecker를 써서 403·404까지 실제로 확인한다 (가게 조회만 가짜).
  */
 @ExtendWith(MockitoExtension.class)
 class MenuServiceTest {
@@ -46,7 +48,6 @@ class MenuServiceTest {
     @Mock
     StoreRepository storeRepository;
 
-    @InjectMocks
     MenuService menuService;
 
     static final Long MY_OWNER_ID = 17L;
@@ -61,6 +62,8 @@ class MenuServiceTest {
 
     @BeforeEach
     void setUp() {
+        menuService = new MenuService(menuRepository, new StoreOwnershipChecker(storeRepository));
+
         OwnerEntity me = OwnerEntity.builder()
                 .phone("01011112222")
                 .passwordHash("test-hash")
@@ -109,14 +112,14 @@ class MenuServiceTest {
         void 다른_업주의_가게면_403() {
             given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.of(myStore));
 
-            assertErrorCode(() -> menuService.findMenus(OTHER_OWNER_ID, MY_STORE_ID), CommonErrorCode.COMMON_FORBIDDEN);
+            assertErrorCode(() -> menuService.findMenus(OTHER_OWNER_ID, MY_STORE_ID), OwnerErrorCode.STORE_NOT_OWNER);
         }
 
         @Test
         void 없는_가게면_404() {
             given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.empty());
 
-            assertErrorCode(() -> menuService.findMenus(MY_OWNER_ID, MY_STORE_ID), CommonErrorCode.COMMON_NOT_FOUND);
+            assertErrorCode(() -> menuService.findMenus(MY_OWNER_ID, MY_STORE_ID), OwnerErrorCode.STORE_NOT_FOUND);
         }
     }
 
@@ -155,7 +158,7 @@ class MenuServiceTest {
             given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.of(myStore));
 
             assertErrorCode(() -> menuService.create(OTHER_OWNER_ID, MY_STORE_ID, request("양념치킨", null, 25000, null)),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
             verify(menuRepository, never()).save(any());
         }
 
@@ -164,7 +167,7 @@ class MenuServiceTest {
             given(storeRepository.findById(COLLECTED_STORE_ID)).willReturn(Optional.of(collectedStore));
 
             assertErrorCode(() -> menuService.create(MY_OWNER_ID, COLLECTED_STORE_ID, request("양념치킨", null, 25000, null)),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
             verify(menuRepository, never()).save(any());
         }
 
@@ -173,7 +176,7 @@ class MenuServiceTest {
             given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.empty());
 
             assertErrorCode(() -> menuService.create(MY_OWNER_ID, MY_STORE_ID, request("양념치킨", null, 25000, null)),
-                    CommonErrorCode.COMMON_NOT_FOUND);
+                    OwnerErrorCode.STORE_NOT_FOUND);
             verify(menuRepository, never()).save(any());
         }
     }
@@ -196,14 +199,14 @@ class MenuServiceTest {
         void 다른_업주의_메뉴면_403() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
-            assertErrorCode(() -> menuService.findMenu(OTHER_OWNER_ID, MY_MENU_ID), CommonErrorCode.COMMON_FORBIDDEN);
+            assertErrorCode(() -> menuService.findMenu(OTHER_OWNER_ID, MY_MENU_ID), OwnerErrorCode.STORE_NOT_OWNER);
         }
 
         @Test
         void 없거나_삭제된_메뉴면_404() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.empty());
 
-            assertErrorCode(() -> menuService.findMenu(MY_OWNER_ID, MY_MENU_ID), CommonErrorCode.COMMON_NOT_FOUND);
+            assertErrorCode(() -> menuService.findMenu(MY_OWNER_ID, MY_MENU_ID), OwnerErrorCode.MENU_NOT_FOUND);
         }
     }
 
@@ -233,7 +236,7 @@ class MenuServiceTest {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
             assertErrorCode(() -> menuService.updateMenu(OTHER_OWNER_ID, MY_MENU_ID, request("해킹", null, 0, null)),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
             assertThat(myMenu.getMenuName()).isEqualTo("후라이드");
         }
 
@@ -242,7 +245,7 @@ class MenuServiceTest {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.empty());
 
             assertErrorCode(() -> menuService.updateMenu(MY_OWNER_ID, MY_MENU_ID, request("후라이드", null, 1000, null)),
-                    CommonErrorCode.COMMON_NOT_FOUND);
+                    OwnerErrorCode.MENU_NOT_FOUND);
         }
     }
 
@@ -264,7 +267,7 @@ class MenuServiceTest {
         void 다른_업주의_메뉴는_삭제할_수_없다_403() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
-            assertErrorCode(() -> menuService.deleteMenu(OTHER_OWNER_ID, MY_MENU_ID), CommonErrorCode.COMMON_FORBIDDEN);
+            assertErrorCode(() -> menuService.deleteMenu(OTHER_OWNER_ID, MY_MENU_ID), OwnerErrorCode.STORE_NOT_OWNER);
             assertThat(myMenu.isDeleted()).isFalse();
         }
 
@@ -272,7 +275,7 @@ class MenuServiceTest {
         void 없거나_이미_삭제된_메뉴는_404() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.empty());
 
-            assertErrorCode(() -> menuService.deleteMenu(MY_OWNER_ID, MY_MENU_ID), CommonErrorCode.COMMON_NOT_FOUND);
+            assertErrorCode(() -> menuService.deleteMenu(MY_OWNER_ID, MY_MENU_ID), OwnerErrorCode.MENU_NOT_FOUND);
         }
     }
 
@@ -331,9 +334,9 @@ class MenuServiceTest {
         void 다른_업주의_메뉴는_바꿀_수_없다_403() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
-            assertErrorCode(() -> menuService.changeSoldOut(OTHER_OWNER_ID, MY_MENU_ID, flag(true)), CommonErrorCode.COMMON_FORBIDDEN);
-            assertErrorCode(() -> menuService.changeHidden(OTHER_OWNER_ID, MY_MENU_ID, flag(true)), CommonErrorCode.COMMON_FORBIDDEN);
-            assertErrorCode(() -> menuService.changeRepresentative(OTHER_OWNER_ID, MY_MENU_ID, flag(true)), CommonErrorCode.COMMON_FORBIDDEN);
+            assertErrorCode(() -> menuService.changeSoldOut(OTHER_OWNER_ID, MY_MENU_ID, flag(true)), OwnerErrorCode.STORE_NOT_OWNER);
+            assertErrorCode(() -> menuService.changeHidden(OTHER_OWNER_ID, MY_MENU_ID, flag(true)), OwnerErrorCode.STORE_NOT_OWNER);
+            assertErrorCode(() -> menuService.changeRepresentative(OTHER_OWNER_ID, MY_MENU_ID, flag(true)), OwnerErrorCode.STORE_NOT_OWNER);
 
             assertThat(myMenu.isSoldOut()).isFalse();
             assertThat(myMenu.isHidden()).isFalse();
@@ -346,7 +349,7 @@ class MenuServiceTest {
             setId(collectedMenu, 300L);
             given(menuRepository.findByIdAndDeletedFalse(300L)).willReturn(Optional.of(collectedMenu));
 
-            assertErrorCode(() -> menuService.changeSoldOut(MY_OWNER_ID, 300L, flag(true)), CommonErrorCode.COMMON_FORBIDDEN);
+            assertErrorCode(() -> menuService.changeSoldOut(MY_OWNER_ID, 300L, flag(true)), OwnerErrorCode.STORE_NOT_OWNER);
             assertThat(collectedMenu.isSoldOut()).isFalse();
         }
 
@@ -354,9 +357,9 @@ class MenuServiceTest {
         void 없거나_삭제된_메뉴는_404() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.empty());
 
-            assertErrorCode(() -> menuService.changeSoldOut(MY_OWNER_ID, MY_MENU_ID, flag(true)), CommonErrorCode.COMMON_NOT_FOUND);
-            assertErrorCode(() -> menuService.changeHidden(MY_OWNER_ID, MY_MENU_ID, flag(true)), CommonErrorCode.COMMON_NOT_FOUND);
-            assertErrorCode(() -> menuService.changeRepresentative(MY_OWNER_ID, MY_MENU_ID, flag(true)), CommonErrorCode.COMMON_NOT_FOUND);
+            assertErrorCode(() -> menuService.changeSoldOut(MY_OWNER_ID, MY_MENU_ID, flag(true)), OwnerErrorCode.MENU_NOT_FOUND);
+            assertErrorCode(() -> menuService.changeHidden(MY_OWNER_ID, MY_MENU_ID, flag(true)), OwnerErrorCode.MENU_NOT_FOUND);
+            assertErrorCode(() -> menuService.changeRepresentative(MY_OWNER_ID, MY_MENU_ID, flag(true)), OwnerErrorCode.MENU_NOT_FOUND);
         }
     }
 
@@ -400,7 +403,7 @@ class MenuServiceTest {
         void 다른_업주의_메뉴는_복사할_수_없다_403() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
-            assertErrorCode(() -> menuService.copyMenu(OTHER_OWNER_ID, MY_MENU_ID), CommonErrorCode.COMMON_FORBIDDEN);
+            assertErrorCode(() -> menuService.copyMenu(OTHER_OWNER_ID, MY_MENU_ID), OwnerErrorCode.STORE_NOT_OWNER);
             verify(menuRepository, never()).save(any());
         }
 
@@ -408,7 +411,7 @@ class MenuServiceTest {
         void 없거나_삭제된_메뉴는_복사할_수_없다_404() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.empty());
 
-            assertErrorCode(() -> menuService.copyMenu(MY_OWNER_ID, MY_MENU_ID), CommonErrorCode.COMMON_NOT_FOUND);
+            assertErrorCode(() -> menuService.copyMenu(MY_OWNER_ID, MY_MENU_ID), OwnerErrorCode.MENU_NOT_FOUND);
             verify(menuRepository, never()).save(any());
         }
     }
@@ -435,7 +438,7 @@ class MenuServiceTest {
         return req;
     }
 
-    private static void assertErrorCode(Runnable action, CommonErrorCode expected) {
+    private static void assertErrorCode(Runnable action, ErrorCode expected) {
         assertThatThrownBy(action::run)
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")
