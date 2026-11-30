@@ -10,16 +10,18 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
+import com.main2.delivery.customer.dto.address.AddressSearchResponse;
 import com.main2.delivery.customer.dto.address.UserAddressRequest;
 import com.main2.delivery.customer.dto.address.UserAddressResponse;
 import com.main2.delivery.customer.service.address.UserAddressService;
 
 import lombok.RequiredArgsConstructor;
-
+import java.math.BigDecimal;
 @RestController
 @RequestMapping("/api/customer/addresses")
 @RequiredArgsConstructor
@@ -28,8 +30,6 @@ public class UserAddressController {
     private final UserAddressService addressService;
 
     // [1] 내 주소 목록
-    // @AuthenticationPrincipal : 시큐리티가 로그인 쿠키로 확인해 둔 "현재 사용자"를 꺼내 온다
-    // loginUser.id() : 고객 로그인이면 user_id 가 들어 있다 (헤더 X-Test-User-Id 대신)
     @GetMapping
     public ApiResponse<List<UserAddressResponse>> findMyAddresses(
             @AuthenticationPrincipal LoginUser loginUser) {
@@ -68,5 +68,21 @@ public class UserAddressController {
             @AuthenticationPrincipal LoginUser loginUser,
             @PathVariable Long addressId) {
         return ApiResponse.ok(addressService.changeDefault(loginUser.id(), addressId));
+    }
+
+    // [6] 주소 검색 (검색어로 주소 후보 목록, 로그인한 고객만)
+    // keyword 가 비어 있거나 없으면 서비스에서 400 으로 돌려보냄
+    @GetMapping("/search")
+    public ApiResponse<List<AddressSearchResponse>> search(
+            @RequestParam(required = false) String keyword) {
+        return ApiResponse.ok(addressService.search(keyword));
+    }
+
+    // [7] 현재 위치로 주소 찾기 (앱이 보낸 위도·경도 → 주소 한 건)
+    @GetMapping("/reverse")
+    public ApiResponse<AddressSearchResponse> reverse(
+            @RequestParam(required = false) BigDecimal lat,
+            @RequestParam(required = false) BigDecimal lng) {
+        return ApiResponse.ok(addressService.reverse(lat, lng));
     }
 }

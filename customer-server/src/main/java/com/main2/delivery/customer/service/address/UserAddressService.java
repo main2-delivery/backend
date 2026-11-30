@@ -8,24 +8,26 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.common.geocode.AddressCandidate;
 import com.main2.delivery.common.geocode.GeoCodingService;
 import com.main2.delivery.common.geocode.GeoPoint;
 import com.main2.delivery.core.entity.UserAddressEntity;
 import com.main2.delivery.core.entity.UserEntity;
+import com.main2.delivery.customer.dto.address.AddressSearchResponse;
 import com.main2.delivery.customer.dto.address.UserAddressRequest;
 import com.main2.delivery.customer.dto.address.UserAddressResponse;
 import com.main2.delivery.customer.repository.address.UserAddressRepository;
 import com.main2.delivery.customer.repository.user.UserRepository;
 
 import lombok.RequiredArgsConstructor;
-
+import java.math.BigDecimal;
 @Service
 @RequiredArgsConstructor
 public class UserAddressService {
 
     private final UserAddressRepository addressRepository;
     private final UserRepository userRepository;
-    // 카카오 주소 → 좌표 변환 (common 모듈, 앱에서 좌표 없이 주소만 보낼 때 사용)
+    // 카카오 주소 → 좌표 변환·주소 검색 (common 모듈)
     private final GeoCodingService geoCodingService;
 
     // [1] 내 주소 목록
@@ -100,6 +102,34 @@ public class UserAddressService {
         return new UserAddressResponse(target);
     }
 
+    // [6] 주소 검색 (검색어로 카카오 주소 후보 목록, 저장은 하지 않음)
+    public List<AddressSearchResponse> search(String keyword) {
+        if (keyword == null || keyword.isBlank()) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "검색어를 입력해 주세요");
+        }
+        List<AddressCandidate> candidates = geoCodingService.searchAddresses(keyword);
+        List<AddressSearchResponse> result = new ArrayList<>();
+        for (AddressCandidate candidate : candidates) {
+            result.add(new AddressSearchResponse(candidate));
+        }
+        return result;
+    }
+
+     // [7] 현재 위치(좌표)로 주소 찾기 (못 찾으면 404)
+    public AddressSearchResponse reverse(BigDecimal lat, BigDecimal lng) {
+        if (lat == null || lng == null) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "위치 정보가 없어요");
+        }
+        // 위도는 -90~90, 경도는 -180~180 범위만 가능
+        if (lat.abs().compareTo(new BigDecimal("90")) > 0 || lng.abs().compareTo(new BigDecimal("180")) > 0) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "위치 정보가 올바르지 않아요");
+        }
+        AddressCandidate candidate = geoCodingService.reverseGeocode(lat, lng)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_NOT_FOUND,
+                        "현재 위치의 주소를 찾을 수 없어요"));
+        return new AddressSearchResponse(candidate);
+    }
+
     // 내 주소 한 건 찾기 (없거나 남의 주소면 404)
     private UserAddressEntity findMine(Long userId, Long addressId) {
         return addressRepository.findByIdAndUserId(addressId, userId)
@@ -108,12 +138,9 @@ public class UserAddressService {
 
     // 필수값 확인 + 좌표가 없으면 주소로 채움 (주소가 비었거나 좌표를 못 구하면 400)
     private void checkRequest(UserAddressRequest req) {
-        // 주소는 꼭 있어야 한다 (좌표를 구하는 재료이기도 함)
         if (req.getAddress() == null || req.getAddress().isBlank()) {
             throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "주소는 필수");
         }
-        // 위도나 경도 중 하나라도 비었으면 카카오로 주소를 좌표로 바꿔서 둘 다 채운다
-        // (앱이 좌표를 같이 보내면 그 값을 그대로 쓰고 카카오는 부르지 않음)
         if (req.getLat() == null || req.getLng() == null) {
             GeoPoint point = geoCodingService.geocode(req.getAddress())
                     .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT,
