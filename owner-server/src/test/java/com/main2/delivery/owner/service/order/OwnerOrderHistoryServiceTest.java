@@ -13,7 +13,7 @@ import com.main2.delivery.owner.dto.order.OwnerOrderTodaySummaryDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
-import com.main2.delivery.owner.service.store.StoreService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -54,7 +54,7 @@ class OwnerOrderHistoryServiceTest {
 
     @Mock OrderRepository orderRepository;
     @Mock OrderItemRepository orderItemRepository;
-    @Mock StoreService storeService;
+    @Mock StoreOwnershipChecker storeOwnershipChecker;
     @InjectMocks OwnerOrderHistoryService service;
 
     private OrderEntity order(Long ownerId) {
@@ -157,7 +157,7 @@ class OwnerOrderHistoryServiceTest {
 
         OwnerOrderTodaySummaryDto summary = service.getTodaySummary(OWNER_ID, STORE_ID);
 
-        verify(storeService).checkMyStore(OWNER_ID, STORE_ID);
+        verify(storeOwnershipChecker).checkMyStore(OWNER_ID, STORE_ID);
         assertThat(summary.getOrderCount()).isEqualTo(7);
         assertThat(summary.getSalesAmount()).isEqualTo(63000);
         assertThat(summary.getCanceledCount()).isEqualTo(1);

@@ -7,7 +7,7 @@ import com.main2.delivery.owner.dto.order.OrderRejectRequestDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
-import com.main2.delivery.owner.service.store.StoreService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -30,7 +30,7 @@ class OwnerOrderServiceTest {
 
     @Mock OrderRepository orderRepository;
     @Mock OrderItemRepository orderItemRepository;
-    @Mock StoreService storeService;
+    @Mock StoreOwnershipChecker storeOwnershipChecker;
     @Mock OwnerOrderChanger ownerOrderChanger;
     @Mock OrderSseService orderSseService;
     @InjectMocks OwnerOrderService service;

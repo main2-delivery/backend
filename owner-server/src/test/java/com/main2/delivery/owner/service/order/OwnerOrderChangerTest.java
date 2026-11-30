@@ -12,12 +12,14 @@ import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderRepository;
 import com.main2.delivery.owner.service.menu.MenuService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -44,6 +46,7 @@ class OwnerOrderChangerTest {
     @Mock OrderRepository orderRepository;
     @Mock MenuService menuService;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Spy StoreOwnershipChecker storeOwnershipChecker = new StoreOwnershipChecker(null);   // isMine 은 실제 규칙으로
     @InjectMocks OwnerOrderChanger changer;
 
     private OrderEntity order(Long ownerId, OrderStatus status) {

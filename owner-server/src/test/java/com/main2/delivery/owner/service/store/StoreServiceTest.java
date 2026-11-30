@@ -16,10 +16,10 @@ import com.main2.delivery.owner.repository.store.StoreCategoryRepository;
 import com.main2.delivery.owner.repository.store.StoreRepository;
 import com.main2.delivery.common.geocode.GeoCodingService;
 import com.main2.delivery.common.geocode.GeoPoint;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -49,7 +49,14 @@ class StoreServiceTest {
     @Mock StoreCategoryRepository storeCategoryRepository;
     @Mock OwnerRepository ownerRepository;
     @Mock GeoCodingService geoCodingService;
-    @InjectMocks StoreService storeService;
+    StoreService storeService;
+
+    // 내 가게 확인은 공통 부품을 실제로 써서 404·403 규칙까지 확인 (리포지토리만 가짜)
+    @BeforeEach
+    void setUp() {
+        storeService = new StoreService(storeRepository, storeCategoryRepository, ownerRepository, geoCodingService,
+                new StoreOwnershipChecker(storeRepository));
+    }
 
     private StoreCreateRequestDto createRequest() {
         return StoreCreateRequestDto.builder()
