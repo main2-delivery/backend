@@ -14,7 +14,9 @@ public enum StoreErrorCode implements ErrorCode {
     STORE_NOT_OWNER(HttpStatus.FORBIDDEN, "내 가게가 아닙니다."),
     TENANT_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 매장 관리 시스템에 가입한 가게입니다."),
     TENANT_MIGRATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "매장 데이터 공간을 만들지 못했습니다. 잠시 후 다시 시도해 주세요."),
-    TENANT_NOT_FOUND(HttpStatus.NOT_FOUND, "매장 관리 시스템에 가입하지 않은 가게입니다.");
+    TENANT_NOT_FOUND(HttpStatus.NOT_FOUND, "매장 관리 시스템에 가입하지 않은 가게입니다."),
+    // [목적] owner-server 에 물어보지 못함(꺼짐·느림·키 오류). "주인 아님"이 아니라 "확인 못 함" → 503
+    STORE_OWNER_CHECK_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "가게 정보를 확인하지 못했습니다. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

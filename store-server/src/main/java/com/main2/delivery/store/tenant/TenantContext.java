@@ -54,6 +54,6 @@ public final class TenantContext {
         if (tableName == null || !TABLE_PATTERN.matcher(tableName).matches()){
             throw new IllegalArgumentException("잘못된 표 이름: " + tableName);
         }
-        return "`" + get().schemaName() + "." + tableName + "`";
+        return "`" + get().schemaName() + "`.`" + tableName + "`";
     }
 }
