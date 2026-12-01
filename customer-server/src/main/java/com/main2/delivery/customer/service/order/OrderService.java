@@ -15,6 +15,7 @@ import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
+import com.main2.delivery.core.entity.PaymentEntity;
 import com.main2.delivery.customer.dto.order.OrderCancelRequest;
 import com.main2.delivery.customer.dto.order.OrderCancelResponse;
 import com.main2.delivery.customer.dto.order.OrderCreateRequest;
@@ -25,6 +26,7 @@ import com.main2.delivery.customer.dto.order.OrderSummaryResponse;
 import com.main2.delivery.customer.exception.OrderErrorCode;
 import com.main2.delivery.customer.repository.order.OrderItemRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
+import com.main2.delivery.customer.repository.payment.PaymentRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -35,26 +37,27 @@ public class OrderService {
     private final OrderCreator orderCreator;
     private final OrderItemRepository orderItemRepository;
     private final OrderCanceler orderCanceler;
+    private final PaymentRepository paymentRepository;
 
-    // [1] 주문 생성 (Sprint1: 결제 없이 바로 접수 대기)
+    // [1] 주문 생성 = 결제 준비 (결제대기 주문 + 결제 READY)
     public OrderCreateResponse createOrder(Long userId, OrderCreateRequest req){
         checkRequest(req);
 
         // 같은 키로 이미 만든 주문이 있으면 그대로 반환(버튼 연타-재시도)
         OrderEntity existing = findByOrderKey(userId, req.getOrderKey());
         if(existing != null){
-            return new OrderCreateResponse(existing);
+            return toCreateResponse(existing);
         }
         
         try{
-            return new OrderCreateResponse(orderCreator.create(userId, req));
+            return toCreateResponse(orderCreator.create(userId, req));
         }catch(DataIntegrityViolationException e){
             // 같은 키로 '동시에' 들어온 두 번째 요청: DB UNIQUE에 막힘 -> 먼저 저장된 주문 반환
             OrderEntity saved = findByOrderKey(userId, req.getOrderKey());
             if(saved == null){
                 throw e;
             }
-            return new OrderCreateResponse(saved);
+            return toCreateResponse(saved);
         }
     }
 
@@ -112,6 +115,13 @@ public class OrderService {
             throw new BusinessException(OrderErrorCode.ORDER_KEY_CONFLICT);
         }
         return order;
+    }
+
+    // 주문 + 결제 + 메뉴로 생성 응답 만들기 (같은 키 재요청이어도 같은 결제 정보를 돌려줌)
+    private OrderCreateResponse toCreateResponse(OrderEntity order){
+        PaymentEntity payment = paymentRepository.findByOrderId(order.getId()).orElse(null);
+        List<OrderItemEntity> items = orderItemRepository.findByOrderId(order.getId());
+        return new OrderCreateResponse(order, payment, items);
     }
 
     // 필수값 확인 (없으면 409)

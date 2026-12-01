@@ -1,8 +1,12 @@
 package com.main2.delivery.customer.service.order;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 import org.springframework.context.ApplicationEventPublisher;   
 import org.springframework.stereotype.Component;
@@ -13,6 +17,8 @@ import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.core.entity.MenuEntity;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
+import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.entity.PaymentEntity;
 import com.main2.delivery.core.entity.StoreEntity;
 import com.main2.delivery.core.entity.UserAddressEntity;
 import com.main2.delivery.core.entity.UserEntity;
@@ -23,6 +29,7 @@ import com.main2.delivery.customer.repository.address.UserAddressRepository;
 import com.main2.delivery.customer.repository.cart.CartRedisRepository;
 import com.main2.delivery.customer.repository.order.OrderItemRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
+import com.main2.delivery.customer.repository.payment.PaymentRepository;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
 import com.main2.delivery.customer.repository.user.UserRepository;
@@ -42,6 +49,7 @@ public class OrderCreator {
     private final MenuRepository menuRepository;
     private final CartRedisRepository cartRedisRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final PaymentRepository paymentRepository;
 
     @Transactional 
     public OrderEntity create(Long userId, OrderCreateRequest req){
@@ -88,7 +96,7 @@ public class OrderCreator {
         }
 
         // 저장 (주소 좌표 메뉴명 단가는 주문 시점 값 복사)
-        OrderEntity order = orderRepository.save(OrderEntity.builder()
+        OrderEntity order = OrderEntity.builder()
                     .orderKey(req.getOrderKey())
                     .user(user)
                     .store(store)
@@ -100,8 +108,11 @@ public class OrderCreator {
                     .deliveryLng(address.getLng())
                     .requestNote(req.getRequestNote())
                     .paymentMethod(req.getPaymentMethod())
-                    .build()); 
-                    
+                    .build();
+        // 결제 승인 전까지는 결제대기 (업주·고객 내역에 안 보임, 업주 알림도 안 감)
+        order.setStatus(OrderStatus.PAYMENT_PENDING);
+        orderRepository.save(order);
+
         for(int i = 0; i < menus.size(); i++){
             MenuEntity menu = menus.get(i);
             orderItemRepository.save(OrderItemEntity.builder()
@@ -113,15 +124,23 @@ public class OrderCreator {
                         .build());
         }
 
-        confirm(order);
+        // 결제 준비: 결제 금액은 서버가 계산한 값으로 고정 (승인 요청 금액을 이 값과 비교)
+        paymentRepository.save(PaymentEntity.builder()
+                    .order(order)
+                    .pgOrderId(newPgOrderId())
+                    .amount(order.getTotalPrice())
+                    .idempotencyKey(UUID.randomUUID().toString())
+                    .build());
+
+        // ORDER_CREATED(업주 알림·장바구니 비우기)는 결제 승인 후에 보냄 (PaymentService)
         return order;
     }
 
-    // 접수 대기로 확정 + 커밋 후 알림 예약
-    // Sprint 1: 저장 직후 바로 호출 / Spring2: 결제 승인 후 호출하도록 분리
-    private void confirm(OrderEntity order){
-        // 상태는 생성 시 이미 PENDING. Sprint 2에 '결제대기' 상태가 생기면 여기서 PENDING으로 바꿈
-        eventPublisher.publishEvent(OrderEvent.created(order));
+    // 토스에 보낼 주문번호: DDIP-20261201-1A2B3C4D (6~64자, 영문·숫자·- 만)
+    private String newPgOrderId(){
+        String date = LocalDate.now(ZoneId.of("Asia/Seoul")).format(DateTimeFormatter.BASIC_ISO_DATE);
+        String random = UUID.randomUUID().toString().substring(0, 8).toUpperCase();
+        return "DDIP-" + date + "-" + random;
     }
 
     // 주문 가능한 메뉴인지 (가격있음 + 품절-숨김-삭제 아님)
