@@ -13,7 +13,8 @@ public enum StoreErrorCode implements ErrorCode {
     OWNER_ROLE_REQUIRED(HttpStatus.FORBIDDEN, "업주 계정만 사용할 수 있습니다."),
     STORE_NOT_OWNER(HttpStatus.FORBIDDEN, "내 가게가 아닙니다."),
     TENANT_ALREADY_EXISTS(HttpStatus.CONFLICT, "이미 매장 관리 시스템에 가입한 가게입니다."),
-    TENANT_MIGRATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "매장 데이터 공간을 만들지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    TENANT_MIGRATION_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "매장 데이터 공간을 만들지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    TENANT_NOT_FOUND(HttpStatus.NOT_FOUND, "매장 관리 시스템에 가입하지 않은 가게입니다.");
 
     private final HttpStatus status;
     private final String message;
