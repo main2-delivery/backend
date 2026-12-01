@@ -6,6 +6,8 @@ import com.main2.delivery.common.geocode.GeoPoint;
 import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.core.entity.StoreCategoryEntity;
 import com.main2.delivery.core.entity.StoreEntity;
+import com.main2.delivery.owner.dto.store.StoreBasicInfoRequestDto;
+import com.main2.delivery.owner.dto.store.StoreCategoryResponseDto;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
@@ -45,11 +47,8 @@ public class StoreService {
         validateCreate(request);
         OwnerEntity owner = ownerRepository.findById(ownerId)
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.OWNER_NOT_FOUND));
-        StoreCategoryEntity category = null;
-        if (request.getCategoryId() != null) {
-            category = storeCategoryRepository.findById(request.getCategoryId())
-                    .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_CATEGORY_NOT_FOUND));
-        }
+        StoreCategoryEntity category = storeCategoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_CATEGORY_NOT_FOUND));
         GeoPoint point = geoCodingService.geocode(request.getAddress())
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_GEOCODING_FAILED));
 
@@ -62,6 +61,8 @@ public class StoreService {
                 .address(request.getAddress().trim())
                 .lat(point.getLat())
                 .lng(point.getLng())
+                .minOrderAmount(request.getMinOrderAmount())
+                .deliveryFee(request.getDeliveryFee())
                 .build();
         store.setStatus("PREPARING");
         StoreEntity saved = storeRepository.save(store);
@@ -96,6 +97,27 @@ public class StoreService {
         return StoreDetailResponseDto.from(store);
     }
 
+    // 4-1. 가게 기본 정보 수정 (이름·카테고리·주소). 주소가 바뀐 경우만 좌표를 다시 구하고, 못 구하면 아무것도 바꾸지 않는다
+    // 지금은 점주가 바로 바꾼다. 관리자 페이지가 생기면 이 메서드를 "변경 요청 저장 → 관리자 승인 때 반영" 으로 바꾼다
+    @Transactional
+    public StoreDetailResponseDto updateBasicInfo(Long ownerId, Long storeId, StoreBasicInfoRequestDto request) {
+        validateBasicInfo(request.getName(), request.getAddress(), request.getCategoryId());
+        StoreEntity store = storeOwnershipChecker.findMyStore(ownerId, storeId);
+        StoreCategoryEntity category = storeCategoryRepository.findById(request.getCategoryId())
+                .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_CATEGORY_NOT_FOUND));
+        String address = request.getAddress().trim();
+        if (!address.equals(store.getAddress())) {
+            GeoPoint point = geoCodingService.geocode(address)
+                    .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_GEOCODING_FAILED));
+            store.setAddress(address);
+            store.setLat(point.getLat());
+            store.setLng(point.getLng());
+        }
+        store.setStoreName(request.getName().trim());
+        store.setCategory(category);
+        return StoreDetailResponseDto.from(store);
+    }
+
     // 5. 영업 상태 변경: 고객 서버가 같은 DB 를 읽으므로 커밋되면 가게 목록·상세·주문 가능 여부에 바로 반영된다
     @Transactional
     public StoreStatusResponseDto changeStatus(Long ownerId, Long storeId, StoreStatusRequestDto request) {
@@ -110,19 +132,26 @@ public class StoreService {
         return StoreStatusResponseDto.from(store);
     }
 
+    // 6. 가게 카테고리 목록 (입점 신청 때 고르는 업종, 화면 순서대로)
+    public List<StoreCategoryResponseDto> getCategories() {
+        List<StoreCategoryResponseDto> result = new ArrayList<>();
+        storeCategoryRepository.findAllByOrderBySortOrderAscIdAsc()
+                .forEach(category -> result.add(StoreCategoryResponseDto.from(category)));
+        return result;
+    }
+
     // 입점 신청 입력값 검사
     private void validateCreate(StoreCreateRequestDto request) {
-        if (isBlank(request.getName()) || request.getName().trim().length() > 100) {
-            throw new BusinessException(OwnerErrorCode.STORE_INVALID_NAME);
-        }
-        if (isBlank(request.getAddress()) || request.getAddress().trim().length() > 255) {
-            throw new BusinessException(OwnerErrorCode.STORE_INVALID_ADDRESS);
-        }
+        validateBasicInfo(request.getName(), request.getAddress(), request.getCategoryId());
         if (request.getPhone() == null || !request.getPhone().matches(PHONE_PATTERN)) {
             throw new BusinessException(OwnerErrorCode.STORE_INVALID_PHONE);
         }
         if (request.getBusinessNumber() == null || !request.getBusinessNumber().matches(BUSINESS_NUMBER_PATTERN)) {
             throw new BusinessException(OwnerErrorCode.STORE_INVALID_BUSINESS_NUMBER);
+        }
+        if (request.getMinOrderAmount() == null || request.getMinOrderAmount() < 0
+                || request.getDeliveryFee() == null || request.getDeliveryFee() < 0) {
+            throw new BusinessException(OwnerErrorCode.STORE_INVALID_AMOUNT);
         }
     }
 
@@ -145,6 +174,19 @@ public class StoreService {
         boolean hasClose = request.getCloseTime() != null;
         if (hasOpen != hasClose || (hasOpen && request.getOpenTime().equals(request.getCloseTime()))) {
             throw new BusinessException(OwnerErrorCode.STORE_INVALID_BUSINESS_HOURS);
+        }
+    }
+
+    // 입점 신청·기본 정보 수정 공통 검사: 카테고리 필수, 이름 1~100자, 주소 1~255자
+    private void validateBasicInfo(String name, String address, Long categoryId) {
+        if (categoryId == null) {
+            throw new BusinessException(OwnerErrorCode.STORE_CATEGORY_REQUIRED);
+        }
+        if (isBlank(name) || name.trim().length() > 100) {
+            throw new BusinessException(OwnerErrorCode.STORE_INVALID_NAME);
+        }
+        if (isBlank(address) || address.trim().length() > 255) {
+            throw new BusinessException(OwnerErrorCode.STORE_INVALID_ADDRESS);
         }
     }
 

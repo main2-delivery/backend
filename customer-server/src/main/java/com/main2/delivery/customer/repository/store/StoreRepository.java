@@ -18,4 +18,6 @@ public interface StoreRepository extends JpaRepository<StoreEntity , Long> {
     List<StoreEntity> findInBox(@Param("minLat") double minLat , @Param("maxLat") double maxLat,
                                 @Param("minLng") double minLng, @Param("maxLng") double maxLng,
                                 @Param("categoryId") Long categoryId);
+    @Query(value = "select max(delivery_radius_m) from store", nativeQuery = true)
+    Integer findMaxDeliveryRadius(); 
 }

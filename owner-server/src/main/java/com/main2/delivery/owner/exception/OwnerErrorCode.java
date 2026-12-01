@@ -22,6 +22,7 @@ public enum OwnerErrorCode implements ErrorCode {
     STORE_INVALID_LOGO_URL(HttpStatus.BAD_REQUEST, "이미지 주소는 1000자까지 입력할 수 있습니다."),
     STORE_INVALID_BUSINESS_HOURS(HttpStatus.BAD_REQUEST, "여는 시간과 닫는 시간은 함께 입력해야 하고, 서로 달라야 합니다."),
     STORE_GEOCODING_FAILED(HttpStatus.BAD_REQUEST, "주소를 좌표로 바꿀 수 없습니다. 도로명 주소를 확인해 주세요."),
+    STORE_CATEGORY_REQUIRED(HttpStatus.BAD_REQUEST, "가게 카테고리를 선택해 주세요."),
     STORE_CATEGORY_NOT_FOUND(HttpStatus.BAD_REQUEST, "없는 가게 카테고리입니다."),
     STORE_NOT_OWNER(HttpStatus.FORBIDDEN, "내 가게가 아닙니다."),
     STORE_NOT_FOUND(HttpStatus.NOT_FOUND, "가게를 찾을 수 없습니다."),

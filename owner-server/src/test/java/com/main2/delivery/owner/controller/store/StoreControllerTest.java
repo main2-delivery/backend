@@ -1,6 +1,7 @@
 package com.main2.delivery.owner.controller.store;
 
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
+import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
 import com.main2.delivery.owner.dto.store.StoreStatusResponseDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.common.exception.BusinessException;
@@ -99,6 +100,33 @@ class StoreControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.storeId").value(10))
                 .andExpect(jsonPath("$.data.status").value("PAUSED"));
+    }
+
+    @Test
+    @DisplayName("기본 정보 수정 성공 시 200과 바뀐 이름·카테고리·주소를 돌려준다")
+    void updateBasicInfo_returns200() throws Exception {
+        given(storeService.updateBasicInfo(eq(1L), eq(10L), any())).willReturn(StoreDetailResponseDto.builder()
+                .storeId(10L).name("띱치킨 본점").categoryId(2L).categoryName("피자")
+                .address("경기도 안양시 동안구 시민대로 200").build());
+
+        mockMvc.perform(asOwner(patch("/api/owner/stores/10/basic-info"))
+                        .content("{\"name\":\"띱치킨 본점\",\"categoryId\":2,\"address\":\"경기도 안양시 동안구 시민대로 200\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.name").value("띱치킨 본점"))
+                .andExpect(jsonPath("$.data.categoryName").value("피자"))
+                .andExpect(jsonPath("$.data.address").value("경기도 안양시 동안구 시민대로 200"));
+    }
+
+    @Test
+    @DisplayName("기본 정보 수정 때 주소를 좌표로 못 바꾸면 400 STORE_GEOCODING_FAILED")
+    void updateBasicInfo_geocodingFailed() throws Exception {
+        given(storeService.updateBasicInfo(eq(1L), eq(10L), any()))
+                .willThrow(new BusinessException(OwnerErrorCode.STORE_GEOCODING_FAILED));
+
+        mockMvc.perform(asOwner(patch("/api/owner/stores/10/basic-info"))
+                        .content("{\"name\":\"띱치킨\",\"categoryId\":1,\"address\":\"없는 주소\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("STORE_GEOCODING_FAILED"));
     }
 
     @Test
