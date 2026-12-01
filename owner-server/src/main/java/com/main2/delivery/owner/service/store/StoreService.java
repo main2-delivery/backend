@@ -60,6 +60,8 @@ public class StoreService {
                 .address(request.getAddress().trim())
                 .lat(point.getLat())
                 .lng(point.getLng())
+                .minOrderAmount(request.getMinOrderAmount())
+                .deliveryFee(request.getDeliveryFee())
                 .build();
         store.setStatus("PREPARING");
         StoreEntity saved = storeRepository.save(store);
@@ -132,6 +134,10 @@ public class StoreService {
         }
         if (request.getBusinessNumber() == null || !request.getBusinessNumber().matches(BUSINESS_NUMBER_PATTERN)) {
             throw new BusinessException(OwnerErrorCode.STORE_INVALID_BUSINESS_NUMBER);
+        }
+        if (request.getMinOrderAmount() == null || request.getMinOrderAmount() < 0
+                || request.getDeliveryFee() == null || request.getDeliveryFee() < 0) {
+            throw new BusinessException(OwnerErrorCode.STORE_INVALID_AMOUNT);
         }
     }
 

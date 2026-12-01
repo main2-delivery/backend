@@ -73,6 +73,8 @@ class StoreServiceTest {
                 .phone("031-123-4567")
                 .categoryId(CATEGORY_ID)
                 .businessNumber("123-45-67890")
+                .minOrderAmount(15000)
+                .deliveryFee(3000)
                 .build();
     }
 
@@ -142,6 +144,8 @@ class StoreServiceTest {
             StoreEntity saved = inv.getArgument(0);
             assertThat(saved.getStatus()).isEqualTo("PREPARING");
             assertThat(saved.getDeliveryRadiusM()).isEqualTo(3000);
+            assertThat(saved.getMinOrderAmount()).isEqualTo(15000);   // 신청 한 번에 금액까지 저장
+            assertThat(saved.getDeliveryFee()).isEqualTo(3000);
             ReflectionTestUtils.setField(saved, "id", 99L);
             return saved;
         });
@@ -174,6 +178,38 @@ class StoreServiceTest {
         assertError(() -> storeService.apply(OWNER_ID, badBusinessNumber), OwnerErrorCode.STORE_INVALID_BUSINESS_NUMBER);
         assertError(() -> storeService.apply(OWNER_ID, badPhone), OwnerErrorCode.STORE_INVALID_PHONE);
         verify(storeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("최소주문금액·배달팁이 없거나 음수면 400 STORE_INVALID_AMOUNT, 가게를 만들지 않는다")
+    void apply_requiresAmounts() {
+        StoreCreateRequestDto noMinOrder = createRequest();
+        noMinOrder.setMinOrderAmount(null);
+        StoreCreateRequestDto noDeliveryFee = createRequest();
+        noDeliveryFee.setDeliveryFee(null);
+        StoreCreateRequestDto negativeFee = createRequest();
+        negativeFee.setDeliveryFee(-1);
+
+        assertError(() -> storeService.apply(OWNER_ID, noMinOrder), OwnerErrorCode.STORE_INVALID_AMOUNT);
+        assertError(() -> storeService.apply(OWNER_ID, noDeliveryFee), OwnerErrorCode.STORE_INVALID_AMOUNT);
+        assertError(() -> storeService.apply(OWNER_ID, negativeFee), OwnerErrorCode.STORE_INVALID_AMOUNT);
+        verify(storeRepository, never()).save(any());
+        verify(geoCodingService, never()).geocode(anyString());
+    }
+
+    @Test
+    @DisplayName("최소주문금액·배달팁 0원(최소주문 없음·무료 배달)으로도 입점 신청할 수 있다")
+    void apply_allowsZeroAmounts() {
+        StoreCreateRequestDto request = createRequest();
+        request.setMinOrderAmount(0);
+        request.setDeliveryFee(0);
+        given(ownerRepository.findById(OWNER_ID)).willReturn(Optional.of(mock(OwnerEntity.class)));
+        given(geoCodingService.geocode(anyString())).willReturn(Optional.of(POINT));
+        given(storeRepository.save(any(StoreEntity.class))).willAnswer(inv -> inv.getArgument(0));
+
+        storeService.apply(OWNER_ID, request);
+
+        verify(storeRepository).save(any(StoreEntity.class));
     }
 
     @Test
