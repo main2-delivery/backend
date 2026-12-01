@@ -2,6 +2,7 @@ package com.main2.delivery.owner.controller.store;
 
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
+import com.main2.delivery.owner.dto.store.StoreBasicInfoRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
@@ -25,7 +26,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-// 업주 가게 API: 입점 신청, 내 가게 목록, 가게 정보 조회·수정, 영업 상태 변경
+// 업주 가게 API: 입점 신청, 내 가게 목록, 가게 정보 조회·수정, 기본 정보(이름·카테고리·주소) 수정, 영업 상태 변경
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/owner/stores")
@@ -60,6 +61,14 @@ public class StoreController {
                                                   @PathVariable Long storeId,
                                                           @RequestBody StoreUpdateRequestDto request) {
         return ApiResponse.ok(storeService.updateMyStore(user.id(), storeId, request));
+    }
+
+    // 4-1. 가게 기본 정보 수정 (이름·카테고리·주소. 주소가 바뀌면 좌표도 다시)
+    @PatchMapping("/{storeId}/basic-info")
+    public ApiResponse<StoreDetailResponseDto> updateBasicInfo(@AuthenticationPrincipal LoginUser user,
+                                                               @PathVariable Long storeId,
+                                                               @RequestBody StoreBasicInfoRequestDto request) {
+        return ApiResponse.ok(storeService.updateBasicInfo(user.id(), storeId, request));
     }
 
     // 5. 영업 상태 변경 (OPEN / PREPARING / PAUSED / CLOSED)

@@ -3,6 +3,7 @@ package com.main2.delivery.owner.service.store;
 import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.core.entity.StoreEntity;
 import com.main2.delivery.core.entity.StoreCategoryEntity;
+import com.main2.delivery.owner.dto.store.StoreBasicInfoRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
@@ -231,6 +232,86 @@ class StoreServiceTest {
 
         assertError(() -> storeService.getMyStore(OWNER_ID, 10L), OwnerErrorCode.STORE_NOT_OWNER);
         assertError(() -> storeService.updateMyStore(OWNER_ID, 10L, updateRequest()), OwnerErrorCode.STORE_NOT_OWNER);
+    }
+
+    private StoreBasicInfoRequestDto basicInfoRequest(String address) {
+        return StoreBasicInfoRequestDto.builder().name(" 띱치킨 본점 ").categoryId(2L).address(address).build();
+    }
+
+    @Test
+    @DisplayName("기본 정보 수정: 이름·카테고리·주소가 바뀌고, 주소가 바뀌면 좌표도 새로 구한다")
+    void updateBasicInfo_updatesAll() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);
+        StoreCategoryEntity pizza = StoreCategoryEntity.builder().categoryName("피자").sortOrder(2).build();
+        GeoPoint moved = new GeoPoint(new BigDecimal("37.4000000"), new BigDecimal("126.9600000"));
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+        given(storeCategoryRepository.findById(2L)).willReturn(Optional.of(pizza));
+        given(geoCodingService.geocode("경기도 안양시 동안구 시민대로 200")).willReturn(Optional.of(moved));
+
+        StoreDetailResponseDto response =
+                storeService.updateBasicInfo(OWNER_ID, 10L, basicInfoRequest(" 경기도 안양시 동안구 시민대로 200 "));
+
+        assertThat(response.getName()).isEqualTo("띱치킨 본점");          // 앞뒤 공백 제거
+        assertThat(response.getCategoryName()).isEqualTo("피자");
+        assertThat(response.getAddress()).isEqualTo("경기도 안양시 동안구 시민대로 200");
+        assertThat(store.getLat()).isEqualByComparingTo("37.4000000");
+        assertThat(store.getLng()).isEqualByComparingTo("126.9600000");
+    }
+
+    @Test
+    @DisplayName("기본 정보 수정: 주소가 그대로면 좌표 변환을 부르지 않는다")
+    void updateBasicInfo_sameAddressSkipsGeocoding() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);   // 주소 "경기도 안양시"
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+        given(storeCategoryRepository.findById(2L))
+                .willReturn(Optional.of(StoreCategoryEntity.builder().categoryName("피자").sortOrder(2).build()));
+
+        storeService.updateBasicInfo(OWNER_ID, 10L, basicInfoRequest("경기도 안양시"));
+
+        verify(geoCodingService, never()).geocode(anyString());
+        assertThat(store.getLat()).isEqualByComparingTo(POINT.getLat());
+    }
+
+    @Test
+    @DisplayName("기본 정보 수정: 새 주소를 좌표로 못 바꾸면 400, 이름·카테고리·주소 모두 그대로")
+    void updateBasicInfo_geocodingFailedKeepsStore() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+        given(storeCategoryRepository.findById(2L))
+                .willReturn(Optional.of(StoreCategoryEntity.builder().categoryName("피자").sortOrder(2).build()));
+        given(geoCodingService.geocode(anyString())).willReturn(Optional.empty());
+
+        assertError(() -> storeService.updateBasicInfo(OWNER_ID, 10L, basicInfoRequest("없는 주소")),
+                OwnerErrorCode.STORE_GEOCODING_FAILED);
+        assertThat(store.getStoreName()).isEqualTo("띱치킨");
+        assertThat(store.getAddress()).isEqualTo("경기도 안양시");
+        assertThat(store.getCategory()).isNull();
+    }
+
+    @Test
+    @DisplayName("기본 정보 수정: 이름 빈칸·카테고리 없음·없는 카테고리면 400, 남의 가게면 403")
+    void updateBasicInfo_invalid() {
+        StoreBasicInfoRequestDto blankName = basicInfoRequest("경기도 안양시");
+        blankName.setName("  ");
+        StoreBasicInfoRequestDto noCategory = basicInfoRequest("경기도 안양시");
+        noCategory.setCategoryId(null);
+        StoreBasicInfoRequestDto blankAddress = basicInfoRequest(" ");
+
+        assertError(() -> storeService.updateBasicInfo(OWNER_ID, 10L, blankName), OwnerErrorCode.STORE_INVALID_NAME);
+        assertError(() -> storeService.updateBasicInfo(OWNER_ID, 10L, noCategory), OwnerErrorCode.STORE_CATEGORY_REQUIRED);
+        assertError(() -> storeService.updateBasicInfo(OWNER_ID, 10L, blankAddress), OwnerErrorCode.STORE_INVALID_ADDRESS);
+
+        StoreEntity mine = storeOwnedBy(OWNER_ID);
+        StoreEntity others = storeOwnedBy(OTHER_OWNER_ID);
+        given(storeRepository.findById(10L)).willReturn(Optional.of(mine));
+        given(storeCategoryRepository.findById(7L)).willReturn(Optional.empty());
+        StoreBasicInfoRequestDto unknownCategory = basicInfoRequest("경기도 안양시");
+        unknownCategory.setCategoryId(7L);
+        assertError(() -> storeService.updateBasicInfo(OWNER_ID, 10L, unknownCategory), OwnerErrorCode.STORE_CATEGORY_NOT_FOUND);
+
+        given(storeRepository.findById(11L)).willReturn(Optional.of(others));
+        assertError(() -> storeService.updateBasicInfo(OWNER_ID, 11L, basicInfoRequest("경기도 안양시")),
+                OwnerErrorCode.STORE_NOT_OWNER);
     }
 
     @Test
