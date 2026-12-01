@@ -29,8 +29,8 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class StoreService {
 
-    // 후보를 찾을 사각형 범위 (미터)
-    private static final int SEARCH_RANGE_M = 5000;
+    // 가게가 하나도 없어서 최대 반경을 못 구할 때 쓰는 기본 반경 (DB 기본값과 같은 3000m)
+    private static final int DEFAULT_RADIUS_M = 3000;
 
     private final StoreRepository storeRepository;
     private final ReviewRepository reviewRepository;
@@ -50,8 +50,17 @@ public class StoreService {
         double myLng = home.getLng().doubleValue();
 
         // 1. 위경도 사각형으로 후보를 좁힘
-        double latRange = SEARCH_RANGE_M / 111000.0;
-        double lngRange = SEARCH_RANGE_M / (111000.0 * Math.cos(Math.toRadians(myLat)));
+        //    사각형 크기 = 전체 가게 중 가장 큰 배달 반경
+        //    (예전에는 5km 고정이라, 반경이 5km보다 큰 가게는 배달 가능한 거리여도 후보에서 빠졌음)
+        Integer maxRadius = storeRepository.findMaxDeliveryRadius();
+        int searchRangeM = DEFAULT_RADIUS_M;
+        if (maxRadius != null) {
+            searchRangeM = maxRadius;
+        }
+        // 위도 1도 ≈ 111km
+        double latRange = searchRangeM / 111000.0;
+        // 경도 1도의 길이는 위도가 높을수록 짧아져서 cos(위도)를 곱해 보정
+        double lngRange = searchRangeM / (111000.0 * Math.cos(Math.toRadians(myLat)));
         List<StoreEntity> candidates = storeRepository.findInBox(
                 myLat - latRange, myLat + latRange, myLng - lngRange, myLng + lngRange, categoryId);
 
