@@ -4,12 +4,14 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.util.Map;
+import java.util.Optional;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -20,10 +22,12 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.customer.dto.tracking.OrderStatusMessage;
+import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
 import com.main2.delivery.customer.service.payment.PaymentRefundService;
 
@@ -34,6 +38,7 @@ class OrderEventHandlerTest {
     @Mock TrackingService trackingService;
     @InjectMocks OrderEventHandler orderEventHandler;
     @Mock PaymentRefundService paymentRefundService;
+    @Mock OrderRepository orderRepository;
 
     @Test
     @DisplayName("접수 이벤트면 예상 완료 시각(서울 시각)을 저장하고 앱에 보낸다")
@@ -78,6 +83,35 @@ class OrderEventHandlerTest {
         verify(trackingService).push(captor.capture());
         assertThat(captor.getValue().getStatus()).isEqualTo("REJECTED");
         assertThat(captor.getValue().getReason()).isEqualTo("재료 소진");
+    }
+
+    @Test
+    @DisplayName("조리 완료 뒤에 늦게 온 접수 이벤트는 앱에 보내지 않는다")
+    void staleAcceptedIgnored() {
+        OrderEvent event = event("e-3", OrderEventType.ORDER_ACCEPTED, OrderStatus.ACCEPTED, Map.of("cookingMinutes", 15));
+        given(trackingRedisRepository.markEventProcessed("e-3")).willReturn(true);
+        OrderEntity order = mock(OrderEntity.class);
+        given(order.getStatus()).willReturn(OrderStatus.COOKED);   // DB는 이미 조리 완료
+        given(orderRepository.findById(1L)).willReturn(Optional.of(order));
+
+        orderEventHandler.handle(event);
+
+        verify(trackingService, never()).push(any());
+        verify(trackingRedisRepository, never()).saveEstimatedReadyAt(any(), any());
+    }
+
+    @Test
+    @DisplayName("DB와 같은 상태의 이벤트는 그대로 앱에 보낸다")
+    void sameStatusPushed() {
+        OrderEvent event = event("e-4", OrderEventType.ORDER_COOKED, OrderStatus.COOKED, Map.of());
+        given(trackingRedisRepository.markEventProcessed("e-4")).willReturn(true);
+        OrderEntity order = mock(OrderEntity.class);
+        given(order.getStatus()).willReturn(OrderStatus.COOKED);
+        given(orderRepository.findById(1L)).willReturn(Optional.of(order));
+
+        orderEventHandler.handle(event);
+
+        verify(trackingService).push(any());
     }
 
     @Test

@@ -8,8 +8,11 @@ import org.springframework.stereotype.Component;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.customer.dto.tracking.OrderStatusMessage;
+import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
 import com.main2.delivery.customer.service.payment.PaymentRefundService;
 
@@ -28,6 +31,7 @@ public class OrderEventHandler {
     private final TrackingRedisRepository trackingRedisRepository;
     private final TrackingService trackingService;
     private final PaymentRefundService paymentRefundService;
+    private final OrderRepository orderRepository;
 
     public void handle(OrderEvent event) {
         checkEvent(event);
@@ -55,6 +59,12 @@ public class OrderEventHandler {
     }
 
     private void handleStatusChanged(OrderEvent event) {
+        // [1-2] 순서가 바뀌어 늦게 온 이벤트는 보내지 않음 (DB는 업주 서버가 먼저 바꿔 둠 → DB가 기준)
+        OrderStatus current = orderRepository.findById(event.orderId()).map(OrderEntity::getStatus).orElse(null);
+        if (OrderStatusFlow.isStale(event.status(), current)) {
+            log.info("늦게 온 이벤트 무시 eventId={} 이벤트 상태={} 현재 상태={}", event.eventId(), event.status(), current);
+            return;
+        }
         // [2] 접수면 조리 예상 완료 시각 = 발생 시각 + 조리 시간 (서버 간은 Instant, 화면은 서울 시각)
         Integer cookingMinutes = intValue(event.payload(), "cookingMinutes");
         LocalDateTime estimatedReadyAt = trackingRedisRepository.findEstimatedReadyAt(event.orderId());
