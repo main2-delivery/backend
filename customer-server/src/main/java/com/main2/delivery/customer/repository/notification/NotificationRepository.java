@@ -1,9 +1,21 @@
 package com.main2.delivery.customer.repository.notification;
 
+import java.util.Optional;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 
 import com.main2.delivery.core.entity.NotificationEntity;
 
-// 알림 저장·조회 (목록 조회 메서드는 다음 단계에서 추가)
 public interface NotificationRepository extends JpaRepository<NotificationEntity, Long> {
+
+    // 내 알림 목록 (최신순, 페이지)
+    Page<NotificationEntity> findByUserIdOrderByIdDesc(Long userId, Pageable pageable);
+
+    // 내 알림 한 건 (남의 알림은 못 찾음)
+    Optional<NotificationEntity> findByIdAndUserId(Long id, Long userId);
+
+    // 안 읽은 알림 개수 (앱 종 아이콘 숫자)
+    long countByUserIdAndReadFalse(Long userId);
 }

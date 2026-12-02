@@ -1,5 +1,10 @@
 package com.main2.delivery.customer.service.notification;
 
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -9,6 +14,8 @@ import com.main2.delivery.core.entity.NotificationEntity;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.OrderEvent;
+import com.main2.delivery.customer.dto.notification.NotificationListResponse;
+import com.main2.delivery.customer.dto.notification.NotificationResponse;
 import com.main2.delivery.customer.repository.notification.NotificationRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 
@@ -43,6 +50,32 @@ public class NotificationService {
                 .body(makeBody(event.status(), storeName, cookingMinutes, reason))
                 .build();
         notificationRepository.save(notification);
+    }
+
+    // [2] 내 알림 목록 (최신순) + 안 읽은 개수
+    @Transactional(readOnly = true)
+    public NotificationListResponse findMyNotifications(Long userId, int page, int size) {
+        if (page < 0 || size < 1 || size > 50) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "page는 0 이상, size는 1~50");
+        }
+        Page<NotificationEntity> result =
+                notificationRepository.findByUserIdOrderByIdDesc(userId, PageRequest.of(page, size));
+
+        List<NotificationResponse> notifications = new ArrayList<>();
+        for (NotificationEntity entity : result.getContent()) {
+            notifications.add(new NotificationResponse(entity));
+        }
+        long unreadCount = notificationRepository.countByUserIdAndReadFalse(userId);
+        return new NotificationListResponse(unreadCount, notifications,
+                result.getNumber(), result.getSize(), result.hasNext());
+    }
+
+    // [3] 읽음 처리 (남의 알림은 404)
+    @Transactional
+    public void markAsRead(Long userId, Long notificationId) {
+        NotificationEntity notification = notificationRepository.findByIdAndUserId(notificationId, userId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_NOT_FOUND, "알림 없음"));
+        notification.setRead(true);
     }
 
     // 알림 제목 (null이면 알림을 만들지 않는 상태)
