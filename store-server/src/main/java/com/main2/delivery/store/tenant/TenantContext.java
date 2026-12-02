@@ -49,7 +49,7 @@ public final class TenantContext {
     }
 
     // 현재 매장 스키마의 표 이름. SQL의 FROM INSERT INTO UPDATE 자리에 넣는다
-    // 예) table("ingredient") -> 'ddip_store_12'.'ingredient'
+    // 예) table("ingredient") -> `ddip_store_12`.`ingredient`
     public static String table(String tableName){
         if (tableName == null || !TABLE_PATTERN.matcher(tableName).matches()){
             throw new IllegalArgumentException("잘못된 표 이름: " + tableName);
