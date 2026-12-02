@@ -40,6 +40,9 @@ toss:
   secret-key: ${TOSS_SECRET_KEY:}
   base-url: https://api.tosspayments.com
 
+payment:
+  expire-minutes: ${PAYMENT_EXPIRE_MINUTES:15}   # 결제대기 만료 시간
+
 management:
   endpoints:
     web:

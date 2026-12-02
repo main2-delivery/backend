@@ -7,5 +7,6 @@ public enum PaymentStatus {
     DONE,               // 승인 완료
     PARTIAL_CANCELED,   // 일부 환불
     CANCELED,           // 전액 환불
+    EXPIRED,           // 결제 시간(15분) 안에 승인 안 됨 → 주문도 PAYMENT_EXPIRED (DUDU-103)
     FAILED              // 승인 실패 (주문은 결제대기 그대로 -> 다시 결제 가능)
 }

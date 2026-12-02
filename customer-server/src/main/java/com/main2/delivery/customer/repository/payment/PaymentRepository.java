@@ -1,8 +1,11 @@
 package com.main2.delivery.customer.repository.payment;
 
+import java.time.LocalDateTime;
 import java.util.Optional;
+import java.util.List;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -40,6 +43,17 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE PaymentEntity p SET p.balanceAmount = p.balanceAmount + :amount WHERE p.id = :id")
     int restoreBalance(@Param("id") Long id, @Param("amount") int amount);
+
+    // [5] 만료 대상: 승인 전(READY·FAILED)인 채로 기준 시각보다 오래된 결제 (idx_payment_status 사용)
+    @Query("SELECT p FROM PaymentEntity p WHERE p.status IN :statuses AND p.createdAt < :cutoff ORDER BY p.createdAt")
+    List<PaymentEntity> findExpirable(@Param("statuses") List<PaymentStatus> statuses,
+                                      @Param("cutoff") LocalDateTime cutoff, Pageable pageable);
+
+    // [6] 조건부 만료: 아직 승인 전일 때만 EXPIRED (그사이 승인이 시작됐으면 0건 → 건너뜀)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE PaymentEntity p SET p.status = :expired WHERE p.id = :id AND p.status IN :waiting")
+    int expireIfWaiting(@Param("id") Long id, @Param("waiting") List<PaymentStatus> waiting,
+                        @Param("expired") PaymentStatus expired);
 
     // 승인 시작: READY → CONFIRMING (동시에 온 두 번째 요청은 0건 → 409)
     default int markConfirming(Long id) {
