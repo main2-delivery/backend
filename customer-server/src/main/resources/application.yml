@@ -36,6 +36,10 @@ internal:
 kakao:
   rest-api-key: ${KAKAO_REST_API_KEY:}
 
+toss:
+  secret-key: ${TOSS_SECRET_KEY:}
+  base-url: https://api.tosspayments.com
+
 management:
   endpoints:
     web:

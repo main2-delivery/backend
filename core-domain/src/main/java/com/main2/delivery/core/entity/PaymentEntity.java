@@ -112,4 +112,9 @@ public class PaymentEntity extends BaseTimeEntity {
         this.pgResponse = pgResponse;
         this.status = PaymentStatus.FAILED;
     }
+
+    // [3] 환불 후 상태 맞추기: 남은 금액이 0이면 전액 취소, 아니면 부분 취소
+    public void updateCancelStatus() {
+        this.status = (this.balanceAmount == 0) ? PaymentStatus.CANCELED : PaymentStatus.PARTIAL_CANCELED;
+    }
 }
