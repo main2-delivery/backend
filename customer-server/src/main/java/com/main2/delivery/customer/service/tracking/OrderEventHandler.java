@@ -11,6 +11,7 @@ import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.customer.dto.tracking.OrderStatusMessage;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
+import com.main2.delivery.customer.service.payment.PaymentRefundService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -26,6 +27,7 @@ public class OrderEventHandler {
 
     private final TrackingRedisRepository trackingRedisRepository;
     private final TrackingService trackingService;
+    private final PaymentRefundService paymentRefundService;
 
     public void handle(OrderEvent event) {
         checkEvent(event);
@@ -40,6 +42,12 @@ public class OrderEventHandler {
             // 고객 서버가 보내는 이벤트라 받을 일이 없음
             case ORDER_CREATED, ORDER_CANCELED ->
                     log.warn("고객 서버가 처리하지 않는 이벤트 type={}", event.eventType());
+                    // 업주 거절: 추적 화면 전달 + 전액 환불 (거절은 접수 전에만 가능)
+            case ORDER_REJECTED -> {
+                handleStatusChanged(event);
+                String reason = stringValue(event.payload(), "reason");
+                paymentRefundService.refundAll(event.orderId(), "업주 거절" + (reason == null ? "" : ": " + reason));
+            }
             // 업주·배달 서버의 상태 변경(접수·거절·조리 완료 …): 상태 값을 그대로 추적 화면에 전달
             // 새 종류가 생겨도 status만 맞으면 그대로 동작
             default -> handleStatusChanged(event);

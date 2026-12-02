@@ -30,6 +30,17 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
     int resetForRetry(@Param("id") Long id, @Param("key") String key,
                       @Param("failed") PaymentStatus failed, @Param("ready") PaymentStatus ready);
 
+    // [3] 환불할 금액만큼 잔액 차감. 잔액이 모자라면 0건 → 이중 환불 방지
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE PaymentEntity p SET p.balanceAmount = p.balanceAmount - :amount "
+            + "WHERE p.id = :id AND :amount > 0 AND p.balanceAmount >= :amount")
+    int deductBalance(@Param("id") Long id, @Param("amount") int amount);
+
+    // [4] 토스 환불이 실패하면 차감했던 잔액을 되돌림 (돈이 안 돌아갔으니 잔액도 그대로여야 함)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE PaymentEntity p SET p.balanceAmount = p.balanceAmount + :amount WHERE p.id = :id")
+    int restoreBalance(@Param("id") Long id, @Param("amount") int amount);
+
     // 승인 시작: READY → CONFIRMING (동시에 온 두 번째 요청은 0건 → 409)
     default int markConfirming(Long id) {
         return changeStatus(id, PaymentStatus.READY, PaymentStatus.CONFIRMING);

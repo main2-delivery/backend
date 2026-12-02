@@ -25,6 +25,7 @@ import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.customer.dto.tracking.OrderStatusMessage;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
+import com.main2.delivery.customer.service.payment.PaymentRefundService;
 
 @ExtendWith(MockitoExtension.class)
 class OrderEventHandlerTest {
@@ -32,6 +33,7 @@ class OrderEventHandlerTest {
     @Mock TrackingRedisRepository trackingRedisRepository;
     @Mock TrackingService trackingService;
     @InjectMocks OrderEventHandler orderEventHandler;
+    @Mock PaymentRefundService paymentRefundService;
 
     @Test
     @DisplayName("접수 이벤트면 예상 완료 시각(서울 시각)을 저장하고 앱에 보낸다")

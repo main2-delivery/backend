@@ -66,6 +66,24 @@ public class TossPaymentsClient {
         return new TossConfirmResult(payment, raw);
     }
 
+    // [4] 결제 취소(환불). cancelAmount만큼 환불(전액이면 남은 금액 전부). 멱등키로 두 번 환불 방지
+    public TossConfirmResult cancel(String paymentKey, String cancelReason, int cancelAmount, String idempotencyKey){
+        String raw;
+        try{
+            raw = restClient.post()
+                        .uri("/v1/payments/{paymentKey}/cancel", paymentKey)
+                        .header("Idempotency-Key", idempotencyKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(Map.of("cancelReason", cancelReason, "cancelAmount", cancelAmount))
+                        .retrieve()
+                        .body(String.class);
+        }catch(RestClientResponseException e){
+            throw toTossException(e);
+        }
+        TossPaymentResponse payment = jsonMapper.readValue(raw, TossPaymentResponse.class);
+        return new TossConfirmResult(payment, raw);
+    }
+ 
     // [3] 토스 에러 본문 {code, message}를 꺼내서 예외로
     private TossPaymentException toTossException(RestClientResponseException e) {
         String raw = e.getResponseBodyAsString();

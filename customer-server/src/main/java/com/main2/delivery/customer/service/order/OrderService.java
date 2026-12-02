@@ -1,5 +1,6 @@
 package com.main2.delivery.customer.service.order;
 
+import com.main2.delivery.customer.service.payment.PaymentRefundService;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -33,11 +34,13 @@ import lombok.RequiredArgsConstructor;
 @Service 
 @RequiredArgsConstructor 
 public class OrderService {
+    private final PaymentRefundService paymentRefundService;
     private final OrderRepository orderRepository;
     private final OrderCreator orderCreator;
     private final OrderItemRepository orderItemRepository;
     private final OrderCanceler orderCanceler;
     private final PaymentRepository paymentRepository;
+
 
     // [1] 주문 생성 = 결제 준비 (결제대기 주문 + 결제 READY)
     public OrderCreateResponse createOrder(Long userId, OrderCreateRequest req){
@@ -100,12 +103,16 @@ public class OrderService {
         if(reason.length() > 255){
             throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "취소 사유는 255자 이하");
         }
+        OrderEntity canceled;
         try{
-            return new OrderCancelResponse(orderCanceler.cancel(userId, orderId, reason));
+            canceled = orderCanceler.cancel(userId, orderId, reason);
         }catch(ObjectOptimisticLockingFailureException e){
             // 점주 접수와 동시에 들어와서 version이 먼저 바뀐 경우 -> 409
             throw new BusinessException(OrderErrorCode.ORDER_CONCURRENT_UPDATE);
         }
+        // 접수 전 취소가 커밋된 뒤 전액 환불 (실패해도 취소는 유지, 실패는 payment_cancel에 기록)
+        paymentRefundService.refundAll(orderId, "고객 취소: " + reason);
+        return new OrderCancelResponse(canceled);
     }
 
     // 같은 주문 키의 주문(다른 사람이 쓴 거면 409)
