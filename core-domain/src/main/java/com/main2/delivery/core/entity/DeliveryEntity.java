@@ -5,7 +5,6 @@ import java.time.LocalDateTime;
 
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
-import org.springframework.data.domain.Sort.Order;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -63,7 +62,7 @@ public class DeliveryEntity extends BaseTimeEntity {
     private BigDecimal dropoffLng;
 
     @Column(name = "assigned_at")
-    private LocalDateTime assigendAt;
+    private LocalDateTime assignedAt;
 
     @Column(name = "started_at")
     private LocalDateTime startedAt;
@@ -96,7 +95,7 @@ public class DeliveryEntity extends BaseTimeEntity {
     public void assign(RobotEntity robot, LocalDateTime now){
         this.robot = robot;
         this.status = DeliveryStatus.ASSIGNED;
-        this.assigendAt = now;
+        this.assignedAt = now;
     }
 
     // 가게에서 출발: ASSIGNED -> DELIVERING

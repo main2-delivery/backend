@@ -50,7 +50,7 @@ public class DeliveryResponse {
                 .dropoffLat(delivery.getDropoffLat())
                 .dropoffLng(delivery.getDropoffLng())
                 .waitingSince(delivery.getCreatedAt())
-                .assignedAt(delivery.getAssigendAt())
+                .assignedAt(delivery.getAssignedAt())
                 .startedAt(delivery.getStartedAt())
                 .completedAt(delivery.getCompletedAt())
                 .build();

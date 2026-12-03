@@ -36,8 +36,8 @@ public class DeliveryController {
     }
 
     @PostMapping("deliveries/{orderId}/assign")
-    public ApiResponse<DeliveryResponse> assign(@PathVariable Long orderId, @RequestParam Long ribotId){
-        return ApiResponse.ok(deliveryService.assign(orderId, ribotId)  );
+    public ApiResponse<DeliveryResponse> assign(@PathVariable Long orderId, @RequestParam Long robotId){
+        return ApiResponse.ok(deliveryService.assign(orderId, robotId)  );
     }
 
     @PostMapping("deliveries/{orderId}/start")

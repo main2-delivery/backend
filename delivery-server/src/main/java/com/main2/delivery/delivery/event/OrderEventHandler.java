@@ -23,7 +23,7 @@ public class OrderEventHandler {
     private final DeliveryService deliveryService;
 
     public void handle(OrderEvent event) {
-        log.info("주문 이벤트 수신 eventId-{} type={} orderId={}",
+        log.info("주문 이벤트 수신 eventId={} type={} orderId={}",
                 event.eventId(), event.eventType(), event.orderId());
         checkEvent(event);
 

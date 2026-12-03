@@ -37,7 +37,7 @@ public class OrderEventHandler {
         switch (event.eventType()) {
             case ORDER_CREATED -> handleCreated(event);
             case ORDER_CANCELED -> handleCanceled(event);
-            case DELIVERY_ASSIGNED, DELIVERY_STARTED, DELIVERY_COMPLETED -> handleDeiveryChanged(event);
+            case DELIVERY_ASSIGNED, DELIVERY_STARTED, DELIVERY_COMPLETED -> handleDeliveryChanged(event);
             default -> log.warn("업주 서버가 처리하지 않는 이벤트 type={}", event.eventType());
         }
     }
@@ -61,9 +61,9 @@ public class OrderEventHandler {
                 .build());
     }
 
-    // 배달 단계 변경 (배달 서버, #101): 주문판 카드 상태를 바꾸도록 order-statuse 로 보냄
+    // 배달 단계 변경 (배달 서버, #101): 주문판 카드 상태를 바꾸도록 order-status 로 보냄
     // 로봇 이름 등 배달 정보 표시는 주문판 배달 상태(#100)에서 확장
-    private void handleDeiveryChanged(OrderEvent event){
+    private void handleDeliveryChanged(OrderEvent event){
         orderSseService.push(event.storeId(), "order-status", OrderStatusResponseDto.builder()
                 .orderId(event.orderId())
                 .status(event.status().name())
