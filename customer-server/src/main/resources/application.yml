@@ -43,6 +43,8 @@ toss:
 payment:
   expire-minutes: ${PAYMENT_EXPIRE_MINUTES:15}   # 결제대기 만료 시간
   stuck-minutes: ${PAYMENT_STUCK_MINUTES:2}      # 승인 중(CONFIRMING)으로 이만큼 멈추면 복구
+  refund-retry-minutes: ${PAYMENT_REFUND_RETRY_MINUTES:2}     
+  refund-max-attempts: ${PAYMENT_REFUND_MAX_ATTEMPTS:3} 
 
 management:
   endpoints:

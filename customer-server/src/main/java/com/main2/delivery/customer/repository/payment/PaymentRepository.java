@@ -1,15 +1,17 @@
 package com.main2.delivery.customer.repository.payment;
 
 import java.time.LocalDateTime;
-import java.util.Optional;
 import java.util.List;
+import java.util.Optional;
 
-import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
+import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.entity.PaymentCancelStatus;
 import com.main2.delivery.core.entity.PaymentEntity;
 import com.main2.delivery.core.entity.PaymentStatus;
 
@@ -87,4 +89,18 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
     default int releaseConfirming(Long id) {
         return changeStatus(id, PaymentStatus.CONFIRMING, PaymentStatus.READY);
     }
+
+    // [N] 환불해야 하는데 안 된 결제: 승인(DONE)된 채 잔액이 남았는데 주문은 취소·거절·만료
+    //     진행 중인 환불(REQUESTED)이 없고, 실패가 maxAttempts번 미만인 것만
+    @Query("SELECT p FROM PaymentEntity p JOIN FETCH p.order o " +
+           "WHERE p.status = :paid AND p.balanceAmount > 0 AND o.status IN :orderStatuses AND o.updatedAt < :cutoff " +
+           "AND NOT EXISTS (SELECT c.id FROM PaymentCancelEntity c WHERE c.payment = p AND c.status = :requested) " +
+           "AND (SELECT COUNT(f) FROM PaymentCancelEntity f WHERE f.payment = p AND f.status = :failed) < :maxAttempts " +
+           "ORDER BY p.id")
+    List<PaymentEntity> findRefundNeeded(@Param("paid") PaymentStatus paid,
+                                         @Param("orderStatuses") List<OrderStatus> orderStatuses,
+                                         @Param("requested") PaymentCancelStatus requested,
+                                         @Param("failed") PaymentCancelStatus failed,
+                                         @Param("maxAttempts") long maxAttempts,
+                                         @Param("cutoff") LocalDateTime cutoff, Pageable pageable);
 }

@@ -6,6 +6,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.core.entity.PaymentCancelEntity;
+import com.main2.delivery.core.entity.PaymentCancelStatus;
 import com.main2.delivery.core.entity.PaymentEntity;
 import com.main2.delivery.core.entity.PaymentStatus;
 import com.main2.delivery.customer.client.toss.TossConfirmResult;
@@ -44,24 +45,44 @@ public class PaymentRefunder {
                     .cancelReason(reason)
                     .idempotencyKey(UUID.randomUUID().toString())
                     .build());   
-        return new RefundTarget(cancel.getId(), paymentId, paymentKey, amount, cancel.getIdempotencyKey());
+        return new RefundTarget(cancel.getId(), paymentId, paymentKey, amount, cancel.getIdempotencyKey(), reason);
     }
 
-    // [2] 환불 성공: 환불 DONE + 결제상태(잔액 0이면 CANCELED)
+    // [2] 응답 없이 멈춘 환불을 다시 보낼 값 (아직 REQUESTED일 때만, 아니면 null)
+    @Transactional(readOnly = true)
+    public RefundTarget loadRequested(Long cancelId){
+        PaymentCancelEntity cancel = paymentCancelRepository.findById(cancelId).orElse(null);
+        if(cancel == null || cancel.getStatus() != PaymentCancelStatus.REQUESTED){
+            return null;
+        }
+        PaymentEntity payment = cancel.getPayment();
+        return new RefundTarget(cancel.getId(), payment.getId(), payment.getPaymentKey(),
+                cancel.getCancelAmount(), cancel.getIdempotencyKey(), cancel.getCancelReason());
+    }
+
+    // [3] 환불 성공: 환불 DONE + 결제상태(잔액 0이면 CANCELED). 이미 기록된 환불이면 아무것도 안 함
     @Transactional 
     public void done(RefundTarget target, TossConfirmResult result){
         TossPaymentResponse.TossCancel last = result.payment().lastCancel();
-        paymentCancelRepository.findById(target.cancelId()).ifPresent(cancel ->
-                cancel.done(last == null ? null : last.transactionKey(),
-                        last == null ? null : last.canceledAtKst(),
-                        result.raw()));
+        int changed = paymentCancelRepository.markDoneIfRequested(target.cancelId(),
+                PaymentCancelStatus.REQUESTED, PaymentCancelStatus.DONE,
+                last == null ? null : last.transactionKey(),
+                last == null ? null : last.canceledAtKst(),
+                result.raw());
+        if(changed == 0){
+            return;
+        }
         paymentRepository.findById(target.paymentId()).ifPresent(PaymentEntity::updateCancelStatus);
     }
 
-    // [3] 환불 실패: 환불 FAILED + 잔액 되돌림 (재시도는 DUDU-103)
+    // [4] 환불 실패: 환불 FAILED + 잔액 되돌림. 이미 처리된 환불이면 잔액을 또 되돌리지 않음
     @Transactional 
     public void fail(RefundTarget target, String raw){
-        paymentCancelRepository.findById(target.cancelId()).ifPresent(cancel -> cancel.fail(raw));
+        int changed = paymentCancelRepository.markFailedIfRequested(target.cancelId(),
+                PaymentCancelStatus.REQUESTED, PaymentCancelStatus.FAILED, raw);
+        if(changed == 0){
+            return;
+        }
         paymentRepository.restoreBalance(target.paymentId(), target.amount());
     }
 }
