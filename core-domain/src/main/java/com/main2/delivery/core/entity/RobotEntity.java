@@ -56,7 +56,7 @@ public class RobotEntity extends BaseTimeEntity{
     }
 
     // 배정: 대기 -> 배달 중 (대기 상태 확인은 부르는쪽 책임)
-    public void startDelivery(BigDecimal lat, BigDecimal lng){
+    public void startDelivery(){
        this.status = RobotStatus.DELIVERING;
     }
 
