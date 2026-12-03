@@ -24,6 +24,7 @@ import lombok.extern.slf4j.Slf4j;
 public class PaymentService {
     private final PaymentConfirmer paymentConfirmer;
     private final TossPaymentsClient tossPaymentsClient;
+    private final PaymentRecoveryService paymentRecoveryService;
 
     // [1] 결제 승인
     public PaymentConfirmResponse confirm(Long userId, PaymentConfirmRequest req){
@@ -66,9 +67,10 @@ public class PaymentService {
         try{
             return paymentConfirmer.complete(target.paymentId(), result);
         }catch(RuntimeException e){
-            // 승인은 됐는데 우리 DB 확정 실패 -> 결제는 confriming으로 남음 (보상 취소/대사는 dudu103)
-            log.error("토스 승인 후 주문 확정 실패 paymentId={} paymentKey={} -> 보상 취소 필요", target.paymentId(), req.getPaymentKey(), e);
-            throw e;
+            // 승인은 됐는데 우리 DB 확정 실패 → 바로 보상 취소 (실패하면 복구 스케줄러가 재시도)
+            log.error("토스 승인 후 주문 확정 실패 paymentId={} → 보상 취소", target.paymentId(), e);
+            paymentRecoveryService.compensate(target.paymentId(), result, "보상 취소: 승인 후 주문 확정 실패");
+            throw new BusinessException(PaymentErrorCode.PAYMENT_PG_ERROR, "주문을 확정하지 못해 결제를 자동으로 취소했어요. 다시 주문해 주세요.");
         }
     }
 

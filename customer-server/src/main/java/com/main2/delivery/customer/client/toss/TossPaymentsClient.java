@@ -83,6 +83,21 @@ public class TossPaymentsClient {
         TossPaymentResponse payment = jsonMapper.readValue(raw, TossPaymentResponse.class);
         return new TossConfirmResult(payment, raw);
     }
+    
+    // [5] 주문번호로 결제 조회(결과를 모를때 복구할때 토스 기록 확인). 결제 기록이 없으면 404
+    public TossConfirmResult getByOrderId(String orderId){
+        String raw;
+        try{
+            raw = restClient.get()
+                        .uri("/v1/payments/orders/{orderId}", orderId)
+                        .retrieve()
+                        .body(String.class);
+        }catch(RestClientResponseException e){
+            throw toTossException(e);
+        }
+        TossPaymentResponse payment = jsonMapper.readValue(raw, TossPaymentResponse.class);
+        return new TossConfirmResult(payment, raw);
+    }
  
     // [3] 토스 에러 본문 {code, message}를 꺼내서 예외로
     private TossPaymentException toTossException(RestClientResponseException e) {

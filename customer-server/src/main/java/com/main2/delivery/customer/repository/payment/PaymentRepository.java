@@ -55,6 +55,29 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
     int expireIfWaiting(@Param("id") Long id, @Param("waiting") List<PaymentStatus> waiting,
                         @Param("expired") PaymentStatus expired);
 
+    // [7] 오래 멈춘 결제: 이 상태로 바뀐 지(updated_at) 기준 시각이 지난 것
+    //     (created_at이 아니라 updated_at: 결제 페이지에 오래 있다가 방금 승인 시작한 건 건드리지 않게)
+    @Query("SELECT p FROM PaymentEntity p WHERE p.status = :status AND p.updatedAt < :cutoff ORDER BY p.updatedAt")
+    List<PaymentEntity> findStuck(@Param("status") PaymentStatus status,
+                                  @Param("cutoff") LocalDateTime cutoff, Pageable pageable);
+
+    // [8] 복구: 승인 중(CONFIRMING)일 때만 토스 승인 기록을 남기고 DONE (즉시 보상·스케줄러가 겹쳐도 1번)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE PaymentEntity p SET p.status = :done, p.paymentKey = :paymentKey, p.method = :method, "
+            + "p.approvedAt = :approvedAt, p.pgResponse = :raw WHERE p.id = :id AND p.status = :confirming")
+    int markApprovedIfConfirming(@Param("id") Long id, @Param("paymentKey") String paymentKey,
+                                 @Param("method") String method, @Param("approvedAt") LocalDateTime approvedAt,
+                                 @Param("raw") String raw, @Param("confirming") PaymentStatus confirming,
+                                 @Param("done") PaymentStatus done);
+
+    // [9] 복구: 토스에 승인 기록이 없으면 CONFIRMING → FAILED (돈 안 나감)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE PaymentEntity p SET p.status = :failed, p.failCode = :code, p.failMessage = :message, "
+            + "p.pgResponse = :raw WHERE p.id = :id AND p.status = :confirming")
+    int markFailedIfConfirming(@Param("id") Long id, @Param("code") String code, @Param("message") String message,
+                               @Param("raw") String raw, @Param("confirming") PaymentStatus confirming,
+                               @Param("failed") PaymentStatus failed);
+
     // 승인 시작: READY → CONFIRMING (동시에 온 두 번째 요청은 0건 → 409)
     default int markConfirming(Long id) {
         return changeStatus(id, PaymentStatus.READY, PaymentStatus.CONFIRMING);
