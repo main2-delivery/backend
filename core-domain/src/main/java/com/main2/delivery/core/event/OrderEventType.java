@@ -6,5 +6,8 @@ public enum OrderEventType {
     ORDER_CANCELED,   // 고객 → 업주: 접수 전 취소
     ORDER_ACCEPTED,   // 업주 → 고객: 접수
     ORDER_REJECTED,   // 업주 → 고객: 거절
-    ORDER_COOKED      // 업주 → 배달: 조리 완료 (배차 시작)
+    ORDER_COOKED,      // 업주 → 배달: 조리 완료 (배차 시작)
+    DELIVERY_ASSIGNED, // 배달 → 고객·업주: 로봇 배정 (주문 상태는 COOKED 그대로, payload robotId·robotName)
+    DELIVERY_STARTED,  // 배달 → 고객·업주: 가게에서 출발 (주문 상태 DELIVERING)
+    DELIVERY_COMPLETED // 배달 → 고객·업주: 배달 완료 (주문 상태 DELIVERED)
 }
