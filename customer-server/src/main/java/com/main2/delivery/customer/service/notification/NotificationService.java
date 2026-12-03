@@ -28,12 +28,12 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final OrderRepository orderRepository;
 
-    // [1] 주문 이벤트로 알림 저장 (알림을 보낼 상태가 아니면 저장하지 않음)
+    // [1] 주문 이벤트로 알림 저장 → 저장한 알림 (알림을 보낼 상태가 아니면 null)
     @Transactional
-    public void createFromEvent(OrderEvent event, Integer cookingMinutes, String reason) {
+    public NotificationEntity createFromEvent(OrderEvent event, Integer cookingMinutes, String reason) {
         String title = makeTitle(event.status());
         if (title == null) {
-            return;
+            return null;
         }
 
         // 주문에서 받는 사람(고객)과 가게 이름을 꺼냄
@@ -49,7 +49,7 @@ public class NotificationService {
                 .title(title)
                 .body(makeBody(event.status(), storeName, cookingMinutes, reason))
                 .build();
-        notificationRepository.save(notification);
+        return notificationRepository.save(notification);
     }
 
     // [2] 내 알림 목록 (최신순) + 안 읽은 개수
