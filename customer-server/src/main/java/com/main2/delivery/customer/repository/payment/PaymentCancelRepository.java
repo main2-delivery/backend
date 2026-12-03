@@ -38,4 +38,7 @@ public interface PaymentCancelRepository extends JpaRepository<PaymentCancelEnti
                               @Param("requested") PaymentCancelStatus requested,
                               @Param("failed") PaymentCancelStatus failed,
                               @Param("raw") String raw);
+
+    // [4] 결제의 환불 내역 (오래된 순)
+    List<PaymentCancelEntity> findByPaymentIdOrderByIdAsc(Long paymentId);
 }
