@@ -16,6 +16,27 @@ services:
     volumes:
       - mysql-data:/var/lib/mysql
       - ./docker/mysql/init:/docker-entrypoint-initdb.d
+    
+  # [목적] 매장 관리 시스템(store-server) 전용 MySQL
+  #   배달 앱 DB(mysql, 3307)와 프로그램 자체를 분리 → store-server 는 배달 앱 데이터에 닿을 수 없음
+  #   이 안에서 ddip_saas(공통) + ddip_store_{storeId}(매장별) 스키마로 매장끼리 분리
+  saas-mysql:
+    image: mysql:8.4
+    container_name: ddip-saas-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: ${SAAS_DB_ROOT_PASSWORD:-root}
+      MYSQL_DATABASE: ddip_saas                       # 처음 만들 때 공통 스키마 생성
+      MYSQL_USER: ${SAAS_DB_USER:-ddip_saas}          # store-server 가 쓰는 계정 (ddip_saas 스키마 권한 자동 부여)
+      MYSQL_PASSWORD: ${SAAS_DB_PASSWORD:-ddip_saas}
+      TZ: Asia/Seoul
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "${SAAS_DB_PORT:-3308}:3306"                  # 내 PC 3308 → 컨테이너 3306 (3307 은 배달 앱 DB)
+    volumes:
+      - saas-mysql-data:/var/lib/mysql                # 데이터도 배달 앱 DB 와 따로 저장
+      - ./docker/saas-mysql/init:/docker-entrypoint-initdb.d
 
   redis:
     image: redis:7
@@ -68,5 +89,6 @@ services:
 
 volumes:
   mysql-data:
+  saas-mysql-data:
   prometheus-data:
   grafana-data:
