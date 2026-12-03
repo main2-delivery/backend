@@ -45,6 +45,7 @@ payment:
   stuck-minutes: ${PAYMENT_STUCK_MINUTES:2}      # 승인 중(CONFIRMING)으로 이만큼 멈추면 복구
   refund-retry-minutes: ${PAYMENT_REFUND_RETRY_MINUTES:2}     
   refund-max-attempts: ${PAYMENT_REFUND_MAX_ATTEMPTS:3} 
+  reconcile-stuck-minutes: ${PAYMENT_RECONCILE_STUCK_MINUTES:10}
 
 management:
   endpoints:
