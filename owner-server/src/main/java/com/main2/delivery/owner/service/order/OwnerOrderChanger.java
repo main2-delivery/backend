@@ -37,6 +37,10 @@ public class OwnerOrderChanger {
         requireStatus(order, Set.of(OrderStatus.PENDING));
         order.setStatus(OrderStatus.ACCEPTED);
         order.setAcceptedAt(LocalDateTime.now());
+
+        // 조리 예상 시간 저장 (새로고침해도 유지되게, DUDU-86). 트랜잭션 끝날 때 변경 감지로 UPDATE
+        order.setCookingMinutes(cookingMinutes);
+
         eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_ACCEPTED, order, Map.of("cookingMinutes", cookingMinutes)));
         return order;
     }

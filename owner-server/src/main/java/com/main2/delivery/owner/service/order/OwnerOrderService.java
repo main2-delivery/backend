@@ -32,6 +32,10 @@ public class OwnerOrderService {
     private static final Set<OrderStatus> ACTIVE =
             EnumSet.of(OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED);
 
+    // 조리 예상 시간 허용 범위 (DUDU-86, V11 의 DB CHECK 와 같은 값)
+    private static final int MIN_COOKING_MINUTES = 5;
+    private static final int MAX_COOKING_MINUTES = 120;
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final StoreOwnershipChecker storeOwnershipChecker;
@@ -58,9 +62,14 @@ public class OwnerOrderService {
     // 3. 접수
     public OrderStatusResponseDto accept(Long ownerId, Long orderId, OrderAcceptRequestDto request) {
         Integer minutes = request == null ? null : request.getCookingMinutes();
-        if (minutes == null || minutes < 1 || minutes > 180) {
-            throw new BusinessException(OwnerErrorCode.ORDER_INVALID_COOKING_MINUTES);
-        }
+
+        // 조리 예상 시간 검사: 없거나 5~120분 밖이면 400 (DUDU-86). null 검사를 먼저 해야 비교에서 NPE 가 안 남
+        if (minutes == null || minutes < MIN_COOKING_MINUTES || minutes >
+            MAX_COOKING_MINUTES){
+                throw new BusinessException(OwnerErrorCode.ORDER_INVALID_COOKING_MINUTES);
+            }
+
+
         try {
             return OrderStatusResponseDto.from(ownerOrderChanger.accept(ownerId, orderId, minutes), minutes);
         } catch (ObjectOptimisticLockingFailureException e) {

@@ -1,8 +1,11 @@
 package com.main2.delivery.owner.dto.order;
 
+import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.UserEntity;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+
+import java.time.LocalDateTime;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -26,6 +29,19 @@ class OwnerOrderResponseDtoTest {
         assertThat(OwnerOrderResponseDto.customerName(user("이준", " "))).isEqualTo("이*");
         assertThat(OwnerOrderResponseDto.customerName(user("남궁민수", ""))).isEqualTo("남**수");
         assertThat(OwnerOrderResponseDto.customerName(user("김", null))).isEqualTo("김");
+    }
+
+    @Test
+    @DisplayName("조리 완료 예상 시각 = 접수 시각 + 조리 예상 시간, 둘 중 하나라도 없으면 null (DUDU-86)")
+    void estimatedReadyAt() {
+        OrderEntity order = OrderEntity.builder().menuAmount(10000).build();
+        assertThat(OwnerOrderResponseDto.estimatedReadyAt(order)).isNull();          // 접수 전
+
+        order.setAcceptedAt(LocalDateTime.of(2026, 12, 3, 18, 0));
+        assertThat(OwnerOrderResponseDto.estimatedReadyAt(order)).isNull();          // V11 전에 접수한 주문
+
+        order.setCookingMinutes(20);
+        assertThat(OwnerOrderResponseDto.estimatedReadyAt(order)).isEqualTo(LocalDateTime.of(2026, 12, 3, 18, 20));
     }
 
     @Test

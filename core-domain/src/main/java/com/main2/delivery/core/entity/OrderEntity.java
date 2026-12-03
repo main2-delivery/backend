@@ -80,6 +80,10 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
     private LocalDateTime acceptedAt;
 
     @Setter
+    @Column(name = "cooking_minutes")
+    private Integer cookingMinutes;      // 접수 때 고른 조리 예상 시간(분, 5~120). 접수 전·V11 전 주문은 null (DUDU-86)
+
+    @Setter
     @Column(name = "cooked_at")
     private LocalDateTime cookedAt;
 

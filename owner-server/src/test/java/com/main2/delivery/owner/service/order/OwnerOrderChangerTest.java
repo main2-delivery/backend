@@ -71,7 +71,7 @@ class OwnerOrderChangerTest {
     }
 
     @Test
-    @DisplayName("접수하면 ACCEPTED·접수 시각이 저장되고 조리 시간이 담긴 ORDER_ACCEPTED 이벤트가 발행된다")
+    @DisplayName("접수하면 ACCEPTED·접수 시각·조리 예상 시간이 저장되고 조리 시간이 담긴 ORDER_ACCEPTED 이벤트가 발행된다")
     void accept() {
         OrderEntity order = order(OWNER_ID, OrderStatus.PENDING);
 
@@ -79,6 +79,7 @@ class OwnerOrderChangerTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.ACCEPTED);
         assertThat(order.getAcceptedAt()).isNotNull();
+        assertThat(order.getCookingMinutes()).isEqualTo(20);   // 새로고침해도 유지되도록 저장 (DUDU-86)
         ArgumentCaptor<OrderEvent> captor = ArgumentCaptor.forClass(OrderEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().eventType()).isEqualTo(OrderEventType.ORDER_ACCEPTED);

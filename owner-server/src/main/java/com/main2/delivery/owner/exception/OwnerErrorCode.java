@@ -42,7 +42,7 @@ public enum OwnerErrorCode implements ErrorCode {
     ORDER_NOT_OWNER(HttpStatus.FORBIDDEN, "내 가게 주문이 아닙니다."),
     ORDER_INVALID_TRANSITION(HttpStatus.CONFLICT, "지금 주문 상태에서는 할 수 없는 처리입니다."),
     ORDER_CONCURRENT_UPDATE(HttpStatus.CONFLICT, "주문 상태가 방금 바뀌었습니다. 다시 확인해 주세요."),
-    ORDER_INVALID_COOKING_MINUTES(HttpStatus.BAD_REQUEST, "조리 예상 시간은 1~180분으로 입력해 주세요."),
+    ORDER_INVALID_COOKING_MINUTES(HttpStatus.BAD_REQUEST, "조리 예상 시간은 5~120분으로 입력해 주세요."),
     ORDER_INVALID_REJECT_REASON(HttpStatus.BAD_REQUEST, "거절 사유를 1~255자로 입력해 주세요."),
     ORDER_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "조회 기간은 시작일이 종료일보다 늦을 수 없고, 최대 31일입니다."),
     ORDER_INVALID_STATUS(HttpStatus.BAD_REQUEST, "주문 상태는 PENDING, ACCEPTED, COOKING, COOKED, DELIVERING, DELIVERED, REJECTED, CANCELED 중 하나입니다."),
