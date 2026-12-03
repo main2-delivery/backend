@@ -1,0 +1,37 @@
+package com.main2.delivery.owner.dto.order;
+
+import com.main2.delivery.core.entity.UserEntity;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+// 새 주문 알림·주문판에 보이는 주문자 표시명 (닉네임 우선, 없으면 이름 가운데 가림)
+class OwnerOrderResponseDtoTest {
+
+    private UserEntity user(String name, String nickname) {
+        return UserEntity.builder().loginId("u1").phone("01012345678").passwordHash("x").name(name).nickname(nickname).build();
+    }
+
+    @Test
+    @DisplayName("닉네임이 있으면 닉네임을 그대로 보여 준다")
+    void nickname() {
+        assertThat(OwnerOrderResponseDto.customerName(user("김민수", "배고픈곰12"))).isEqualTo("배고픈곰12");
+    }
+
+    @Test
+    @DisplayName("닉네임이 없으면 이름의 가운데 글자를 가린다 (김민수→김*수, 이준→이*, 남궁민수→남**수)")
+    void maskedName() {
+        assertThat(OwnerOrderResponseDto.customerName(user("김민수", null))).isEqualTo("김*수");
+        assertThat(OwnerOrderResponseDto.customerName(user("이준", " "))).isEqualTo("이*");
+        assertThat(OwnerOrderResponseDto.customerName(user("남궁민수", ""))).isEqualTo("남**수");
+        assertThat(OwnerOrderResponseDto.customerName(user("김", null))).isEqualTo("김");
+    }
+
+    @Test
+    @DisplayName("주문자 정보가 없으면 '고객'")
+    void noUser() {
+        assertThat(OwnerOrderResponseDto.customerName(null)).isEqualTo("고객");
+        assertThat(OwnerOrderResponseDto.customerName(user(null, null))).isEqualTo("고객");
+    }
+}
