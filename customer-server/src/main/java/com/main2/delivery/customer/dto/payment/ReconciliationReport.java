@@ -20,10 +20,12 @@ public class ReconciliationReport {
     private int newCount;           // 이번에 처음 발견
     private int ongoingCount;       // 지난번에도 있었던 것
     private int resolvedCount;      // 지난번엔 있었는데 이번엔 없음 (해결)
+    private int tossCheckedCount;    // 토스와 비교한 결제 수
+    private int tossUncheckedCount;  // 토스 장애로 확인 못 한 결제 수
     private Map<String, Long> counts;
     private List<ReconciliationItem> items;
 
-    public ReconciliationReport(LocalDateTime checkedAt, List<ReconciliationItem> items, RecordResult result){
+    public ReconciliationReport(LocalDateTime checkedAt, List<ReconciliationItem> items, RecordResult result, int tossCheckedCount, int tossUncheckedCount){
         this.checkedAt = checkedAt;
         this.total = items.size();
         this.autoFixableCount = (int) items.stream().filter(ReconciliationItem::isAutoFixable).count();
@@ -34,5 +36,7 @@ public class ReconciliationReport {
         this.counts = items.stream().collect(Collectors.groupingBy(ReconciliationItem::getType,
                 LinkedHashMap::new, Collectors.counting()));
         this.items = items;
+        this.tossCheckedCount = tossCheckedCount;
+        this.tossUncheckedCount = tossUncheckedCount;
     }
 }

@@ -42,7 +42,7 @@ import com.main2.delivery.customer.repository.user.UserRepository;
 // 결제 대사가 7가지 불일치를 다 찾고, 스케줄러가 고친 건 해결로 기록하는지 (DUDU-103)
 // 진짜 DB(도커 MySQL·Redis) 필요, 토스는 가짜. CI에서는 건너뜀
 // 대사는 DB 전체를 보니까 테스트가 만든 결제만 골라서 확인
-@SpringBootTest
+@SpringBootTest(properties = "payment.reconcile-toss-enabled=false")
 @DisabledIfEnvironmentVariable(named = "CI", matches = "true")
 class PaymentReconciliationTest {
 

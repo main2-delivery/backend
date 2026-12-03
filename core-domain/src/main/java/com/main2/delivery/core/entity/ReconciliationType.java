@@ -14,7 +14,8 @@ public enum ReconciliationType {
     REFUND_STUCK("환불 요청(REQUESTED)으로 오래 멈춤", true),
     UNPAID_ORDER_ACTIVE("결제 안 된 주문이 접수·조리·배달 중", false),
     REFUNDED_ORDER_ACTIVE("환불된 결제의 주문이 접수·조리·배달 중", false),
-    BALANCE_MISMATCH("잔액이 결제 금액 - 환불 금액과 다름", false);
+    BALANCE_MISMATCH("잔액이 결제 금액 - 환불 금액과 다름", false),
+    TOSS_MISMATCH("우리 DB와 토스의 결제 상태·잔액이 다름", false);
 
     private final String description;
     private final boolean autoFixable;

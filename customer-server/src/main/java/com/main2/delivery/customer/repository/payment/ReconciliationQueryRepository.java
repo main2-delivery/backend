@@ -7,6 +7,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
 
 import com.main2.delivery.core.entity.ReconciliationType;
+import com.main2.delivery.customer.dto.payment.TossCheckTarget;
 import com.main2.delivery.customer.dto.payment.ReconciliationItem;
 
 import lombok.RequiredArgsConstructor;
@@ -93,5 +94,19 @@ public class ReconciliationQueryRepository {
         return jdbcTemplate.query(sql, (rs, i) -> new ReconciliationItem(ReconciliationType.BALANCE_MISMATCH,
                 rs.getLong("order_id"), rs.getLong("payment_id"),
                 "금액=" + rs.getInt("amount") + ", 잔액=" + rs.getInt("balance_amount") + ", 환불(완료+진행)=" + rs.getInt("deducted")));
+    }
+
+    // [7] 토스와 비교할 결제: 최근 생성된 결제 + 이미 토스 불일치로 미해결인 결제
+    //     승인 중(CONFIRMING)·환불 요청 중(REQUESTED)은 진행 중이라 제외 (복구·재시도 스케줄러 담당)
+    public List<TossCheckTarget> findTossTargets(LocalDateTime since){
+        String sql = "SELECT p.payment_id, p.order_id, p.pg_order_id, p.status, p.balance_amount FROM payment p "
+                + "WHERE (p.created_at >= ? OR p.payment_id IN ("
+                + "    SELECT r.payment_id FROM payment_reconciliation r "
+                + "    WHERE r.type = 'TOSS_MISMATCH' AND r.status IN ('OPEN','ACKNOWLEDGED'))) "
+                + "AND p.status <> 'CONFIRMING' "
+                + "AND NOT EXISTS (SELECT 1 FROM payment_cancel c WHERE c.payment_id = p.payment_id AND c.status = 'REQUESTED') "
+                + "ORDER BY p.payment_id";
+        return jdbcTemplate.query(sql, (rs, i) -> new TossCheckTarget(rs.getLong("payment_id"), rs.getLong("order_id"),
+                rs.getString("pg_order_id"), rs.getString("status"), rs.getInt("balance_amount")), since);
     }
 }

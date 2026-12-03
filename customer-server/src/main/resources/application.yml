@@ -46,6 +46,8 @@ payment:
   refund-retry-minutes: ${PAYMENT_REFUND_RETRY_MINUTES:2}     
   refund-max-attempts: ${PAYMENT_REFUND_MAX_ATTEMPTS:3} 
   reconcile-stuck-minutes: ${PAYMENT_RECONCILE_STUCK_MINUTES:10}
+  reconcile-toss-enabled: ${PAYMENT_RECONCILE_TOSS_ENABLED:true}
+  reconcile-toss-hours: ${PAYMENT_RECONCILE_TOSS_HOURS:24}
 
 management:
   endpoints:

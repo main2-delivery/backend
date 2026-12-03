@@ -25,8 +25,15 @@ public class PaymentReconciliationRecorder {
 
     private final PaymentReconciliationRepository paymentReconciliationRepository;
 
-    @Transactional 
+    // 기존 호출용 (확인 못 한 건 없음)
+    @Transactional
     public RecordResult record(List<ReconciliationItem> items, LocalDateTime now){
+        return record(items, now, Set.of());
+    }
+
+    // keepOpenKeys: 이번에 확인하지 못한 불일치(토스 장애 등)는 안 나왔어도 해결로 처리하지 않음
+    @Transactional 
+    public RecordResult record(List<ReconciliationItem> items, LocalDateTime now, Set<String> keepOpenKeys){
         Set<String> found = new HashSet<>();
         int created = 0, ongoing = 0, resolved = 0;
 
@@ -55,7 +62,7 @@ public class PaymentReconciliationRecorder {
 
         // [2] 미해결이었는데 이번엔 안 나옴 -> 해결
         for(PaymentReconciliationEntity record : paymentReconciliationRepository.findByStatusInOrderByDetectedAtAsc(UNRESOLVED)){
-            if(!found.contains(record.getOpenKey())){
+            if(!found.contains(record.getOpenKey()) && !keepOpenKeys.contains(record.getOpenKey())){
                 record.resolve(now);
                 resolved++;
             }
