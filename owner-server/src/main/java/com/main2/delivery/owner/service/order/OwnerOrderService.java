@@ -47,6 +47,9 @@ public class OwnerOrderService {
     }
 
     // 2. 실시간 구독 (연결 직후 진행 중 주문을 같이 보냄)
+    // 같은 클래스의 getActiveOrders 를 안에서 부르면 그쪽 @Transactional 이 적용되지 않으므로 여기에 직접 붙인다
+    // (주문서에 주문자 표시명을 넣으면서 order.getUser() 를 읽게 됨 → 트랜잭션 밖이면 LazyInitializationException, DUDU-96)
+    @Transactional(readOnly = true)
     public SseEmitter subscribe(Long ownerId, Long storeId) {
         List<OwnerOrderResponseDto> activeOrders = getActiveOrders(ownerId, storeId);
         return orderSseService.subscribe(storeId, activeOrders);
