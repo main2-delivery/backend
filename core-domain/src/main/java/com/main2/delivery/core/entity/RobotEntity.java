@@ -1,0 +1,74 @@
+package com.main2.delivery.core.entity;
+
+import java.math.BigDecimal;
+
+import org.hibernate.annotations.JdbcTypeCode;
+import org.hibernate.type.SqlTypes;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
+import jakarta.persistence.Version;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+// 배달 로봇 (#101). 시연용 5대는 V8 마이그레이션에 넣음
+@Entity
+@Table(name="robot")
+@Getter 
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
+public class RobotEntity extends BaseTimeEntity{
+
+    @Id 
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    @Column(name= "robot_id")
+    private Long id;
+
+    @Column(nullable = false, unique = true, length = 30)
+    private String name;
+
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 20)
+    private RobotStatus status = RobotStatus.IDLE;
+
+    @Column(nullable = false, precision = 10, scale = 7)
+    private BigDecimal lat;
+
+    @Column (nullable = false, precision = 10, scale = 7)
+    private BigDecimal lng;
+
+    @Column (nullable = false)
+    private int battery = 100;
+
+    // 배차 동시성: 두 주문이 같은 대기 로봇을 동시에 잡으면 늦게 커밋한 쪽이 실패 (# 37)
+    @Version 
+    private Long version;
+
+    public boolean isIdle() {
+        return status == RobotStatus.IDLE;
+    }
+
+    // 배정: 대기 -> 배달 중 (대기 상태 확인은 부르는쪽 책임)
+    public void startDelivery(BigDecimal lat, BigDecimal lng){
+       this.status = RobotStatus.DELIVERING;
+    }
+
+    // 배달 끝: 배달지에 선 채로 대기 (다음 배치는 이 위치에서 출발)
+    public void finishDelivery(BigDecimal lat, BigDecimal lng){
+        this.status = RobotStatus.IDLE;
+        moveTo(lat, lng);
+    }
+
+    // 위치 갱신 (이동 시뮬레이션, # 37)
+    public void moveTo(BigDecimal lat, BigDecimal lng){
+        this.lat = lat;
+        this.lng = lng;
+    }
+}
