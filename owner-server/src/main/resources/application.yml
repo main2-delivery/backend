@@ -36,6 +36,7 @@ spring:
 internal:
   api-key: ${INTERNAL_API_KEY:local-internal-key}
   customer-base-url: ${CUSTOMER_BASE_URL:http://localhost:8081}
+  delivery-base-url: ${DELIVERY_BASE_URL:http://localhost:8083}   # 조리 완료를 배달 서버로 (#101)
 
 # 이미지 업로드 (DUDU-18). 로컬 폴더에 저장하고 업주 서버가 /images/** 로 내보낸다
 app:
