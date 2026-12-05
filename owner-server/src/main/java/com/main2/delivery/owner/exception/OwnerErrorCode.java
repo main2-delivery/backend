@@ -28,6 +28,11 @@ public enum OwnerErrorCode implements ErrorCode {
     STORE_NOT_FOUND(HttpStatus.NOT_FOUND, "가게를 찾을 수 없습니다."),
     STORE_INVALID_STATUS(HttpStatus.BAD_REQUEST, "영업 상태는 OPEN, PREPARING, PAUSED, CLOSED 중 하나입니다."),
     STORE_OPEN_REQUIREMENTS_NOT_MET(HttpStatus.BAD_REQUEST, "영업시간을 먼저 입력해야 영업을 시작할 수 있습니다."),
+    STORE_INVALID_NOTICE(HttpStatus.BAD_REQUEST, "가게 소개는 500자, 가게 알림은 1,000자까지 입력할 수 있습니다."),
+    STORE_INVALID_CLOSURE(HttpStatus.BAD_REQUEST, "휴무 기간과 사유를 확인해 주세요. 끝나는 시각은 시작·지금보다 뒤, 기간은 최대 30일, 사유는 1~200자입니다."),
+    STORE_CLOSURE_OVERLAP(HttpStatus.CONFLICT, "이미 잡힌 휴무와 기간이 겹칩니다."),
+    STORE_CLOSURE_NOT_FOUND(HttpStatus.NOT_FOUND, "휴무 일정을 찾을 수 없습니다."),
+    STORE_CLOSURE_ALREADY_ENDED(HttpStatus.BAD_REQUEST, "이미 끝난 휴무입니다."),
 
     MENU_NOT_FOUND(HttpStatus.NOT_FOUND, "메뉴를 찾을 수 없습니다."),
 
