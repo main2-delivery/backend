@@ -86,6 +86,14 @@ public class StoreEntity extends BaseTimeEntity {
     @Column(name = "image_url", length = 1000)
     private String imageUrl;
 
+    @Setter
+    @Column(length = 500)
+    private String description;    // 가게 소개 (V11, DUDU-98). 안 쓰면 NULL
+
+    @Setter
+    @Column(length = 1000)
+    private String notice;         // 가게 알림(공지) (V11, DUDU-98). 고객 가게 상세에 표시. 안 쓰면 NULL
+
     // 생성은 빌더로만 (StoreEntity.builder()...build()). status 는 넣지 않음 → DB 기본값 OPEN
     @Builder
     private StoreEntity(
