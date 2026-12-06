@@ -3,8 +3,11 @@ package com.main2.delivery.store.controller.ingredient;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -13,6 +16,7 @@ import org.springframework.web.bind.annotation.RestController;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.store.dto.ingredient.IngredientCreateRequest;
 import com.main2.delivery.store.dto.ingredient.IngredientResponse;
+import com.main2.delivery.store.dto.ingredient.IngredientUpdateRequest;
 import com.main2.delivery.store.service.ingredient.IngredientService;
 
 import jakarta.validation.Valid;
@@ -33,5 +37,22 @@ public class IngredientController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<IngredientResponse> create(@Valid @RequestBody IngredientCreateRequest request){
         return ApiResponse.ok(ingredientService.create(request));
+    }
+
+    @GetMapping("/low-stock")
+    public ApiResponse<List<IngredientResponse>> lowStock(){
+        return ApiResponse.ok(ingredientService.getLowStock());
+    }
+
+    @PutMapping("/{ingredientId}")
+    public ApiResponse<IngredientResponse> update(@PathVariable Long ingredientId,
+                                                    @Valid @RequestBody IngredientUpdateRequest request){
+        return ApiResponse.ok(ingredientService.update(ingredientId, request));                                                    
+    }
+
+    @DeleteMapping("/{ingredientId}")
+    public ApiResponse<Void> delete(@PathVariable Long ingredientId){
+        ingredientService.delete(ingredientId);
+        return ApiResponse.ok();
     }
 }
