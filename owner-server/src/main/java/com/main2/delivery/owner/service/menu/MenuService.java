@@ -12,6 +12,7 @@ import com.main2.delivery.owner.dto.menu.MenuFlagRequest;
 import com.main2.delivery.owner.dto.menu.MenuRequest;
 import com.main2.delivery.owner.dto.menu.MenuResponse;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.menu.MenuBoardCacheEvictor;
 import com.main2.delivery.owner.repository.menu.MenuRepository;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 
@@ -24,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 public class MenuService {
     private final MenuRepository menuRepository;
     private final StoreOwnershipChecker storeOwnershipChecker;
+    private final MenuBoardCacheEvictor menuBoardCacheEvictor;   // 메뉴가 바뀌면 고객 메뉴판 캐시를 지움 (DUDU-63)
 
 
     public List<MenuResponse> findMenus(Long ownerId, Long storeId){
@@ -42,6 +44,7 @@ public class MenuService {
 
 
 
+    @Transactional
     public MenuCreateResponse create(Long ownerId, Long storeId, MenuRequest req){
         StoreEntity storeEntity = storeOwnershipChecker.findMyStore(ownerId, storeId);
 
@@ -53,6 +56,7 @@ public class MenuService {
                                     .imageUrl(req.getImageUrl())
                                     .build();
         menuRepository.save(menuEntity);
+        menuBoardCacheEvictor.evictAfterCommit(storeId);
 
         return new MenuCreateResponse(menuEntity.getId());
     }
@@ -67,6 +71,7 @@ public class MenuService {
         menu.setDescription(req.getDescription());
         menu.setPrice(req.getPrice());
         menu.setImageUrl(req.getImageUrl());
+        menuBoardCacheEvictor.evictAfterCommit(menu.getStore().getId());
         return new MenuResponse(menu);
     }
 
@@ -77,6 +82,7 @@ public class MenuService {
         storeOwnershipChecker.requireMine(menuEntity.getStore(), ownerId);
 
         menuEntity.setDeleted(true);
+        menuBoardCacheEvictor.evictAfterCommit(menuEntity.getStore().getId());
     }
 
     @Transactional
@@ -86,6 +92,7 @@ public class MenuService {
         storeOwnershipChecker.requireMine(menuEntity.getStore(), ownerId);
 
         menuEntity.setSoldOut(req.getValue());
+        menuBoardCacheEvictor.evictAfterCommit(menuEntity.getStore().getId());
         return new MenuResponse(menuEntity);
     }
 
@@ -96,6 +103,7 @@ public class MenuService {
         storeOwnershipChecker.requireMine(menuEntity.getStore(), ownerId);
 
         menuEntity.setHidden(req.getValue());
+        menuBoardCacheEvictor.evictAfterCommit(menuEntity.getStore().getId());
         return new MenuResponse(menuEntity);
     }
 
@@ -106,6 +114,7 @@ public class MenuService {
         storeOwnershipChecker.requireMine(menuEntity.getStore(), ownerId);
 
         menuEntity.setRepresentative(req.getValue());
+        menuBoardCacheEvictor.evictAfterCommit(menuEntity.getStore().getId());
         return new MenuResponse(menuEntity);
     }
 
@@ -124,6 +133,8 @@ public class MenuService {
                             .imageUrl(menuEntity.getImageUrl())
                             .build();
 
-        return new MenuCreateResponse(menuRepository.save(copy).getId());
+        MenuCreateResponse response = new MenuCreateResponse(menuRepository.save(copy).getId());
+        menuBoardCacheEvictor.evictAfterCommit(menuEntity.getStore().getId());
+        return response;
     }
 }
