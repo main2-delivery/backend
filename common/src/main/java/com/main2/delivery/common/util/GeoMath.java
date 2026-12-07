@@ -2,7 +2,6 @@ package com.main2.delivery.common.util;
 
 import java.math.BigDecimal;
 
-import com.main2.delivery.common.geocode.GeoPoint;
 
 // 위도·경도 계산 (하버사인 거리, 직선 이동)
 // 배달 서버의 배차(가까운 로봇)와 이동 시뮬레이션이 같이 씀
@@ -31,18 +30,18 @@ public class GeoMath {
 
     // from에서 to 쪽으로 stepMeters만큼 직선 이동한 위치. 남은 거리보다 많이 가면 to에 도착
     // 시내 몇 km 거리라 위도,경도를 비율로 나눠도 오차가 작음
-    public static GeoPoint moveToward(double fromLat, double fromLng, double toLat, double toLng, double stepMeters){
+    public static LatLng moveToward(double fromLat, double fromLng, double toLat, double toLng, double stepMeters){
         double remaining = meters(fromLat, fromLng, toLat, toLng);
         if (remaining <= stepMeters || remaining == 0) {
-            return new GeoPoint(toLat, toLng);
+            return new LatLng(toLat, toLng);
         }
         double ratio = stepMeters / remaining;
         double lat = fromLat + (toLat - fromLat) * ratio;
         double lng = fromLng + (toLng - fromLng) * ratio;
-        return  new GeoPoint(lat, lng);
+        return  new LatLng(lat, lng);
     }
 
     // 좌표 한 점 (계산 결과용 값)
-    public record GeoPoint(double lat, double lng) {
+    public record LatLng(double lat, double lng) {
     }
 }
