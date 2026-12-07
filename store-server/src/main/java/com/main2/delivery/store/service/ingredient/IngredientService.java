@@ -10,6 +10,8 @@ import com.main2.delivery.store.dto.ingredient.IngredientCreateRequest;
 import com.main2.delivery.store.dto.ingredient.IngredientResponse;
 import com.main2.delivery.store.dto.ingredient.IngredientUpdateRequest;
 import com.main2.delivery.store.exception.StoreErrorCode;
+import com.main2.delivery.store.repository.CustomColumnRepository;
+import com.main2.delivery.store.repository.CustomColumnRow;
 import com.main2.delivery.store.repository.IngredientRepository;
 
 import lombok.RequiredArgsConstructor;
@@ -18,26 +20,31 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor 
 public class IngredientService {
     private final IngredientRepository ingredientRepository;
+    private final CustomColumnRepository customColumnRepository;
 
     public List<IngredientResponse> getIngredients(){
-        return ingredientRepository.findAll().stream()
+        List<CustomColumnRow> columns = customColumnRepository.findAll();
+        return ingredientRepository.findAll(columns).stream()
                 .map(IngredientResponse::from)
                 .toList();
     }
 
     public IngredientResponse create(IngredientCreateRequest req){
         String name = req.name().strip();
+
+        Long id;
         try{
-            Long id = ingredientRepository.save(name, req.unit(), req.stock(), req.safetyStock());
-            
-            return new IngredientResponse(id, name, req.unit(), req.stock(), req.safetyStock());
+            id = ingredientRepository.save(name, req.unit(), req.stock(), req.safetyStock());
         } catch (DuplicateKeyException e){
             throw new BusinessException(StoreErrorCode.INGREDIENT_ALREADY_EXISTS);
         }
+
+        return findResponse(id);
     }
 
     public List<IngredientResponse> getLowStock(){
-        return ingredientRepository.findLowStock().stream()
+        List<CustomColumnRow> columns = customColumnRepository.findAll();
+        return ingredientRepository.findLowStock(columns).stream()
                 .map(IngredientResponse::from)
                 .toList();
     }
@@ -54,14 +61,20 @@ public class IngredientService {
             throw new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND);
         }
 
-        return ingredientRepository.findById(ingredientId)
-                .map(IngredientResponse::from)
-                .orElseThrow(() -> new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND)); 
+        return findResponse(ingredientId);
     }
 
     public void delete(Long ingredientId){
         if (ingredientRepository.softDelete(ingredientId) == 0 ){
             throw new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND);   // 없거나 이미 삭제 -> 404
         }
+    }
+
+    // [목적] 재료 하나를 항목 값까지 담아 응답으로 (등록, 수정 공통)
+    private IngredientResponse findResponse(Long ingredientId){
+        List<CustomColumnRow> columns = customColumnRepository.findAll();
+        return ingredientRepository.findById(ingredientId, columns)
+                .map(IngredientResponse::from)
+                .orElseThrow(() -> new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND));
     }
 }

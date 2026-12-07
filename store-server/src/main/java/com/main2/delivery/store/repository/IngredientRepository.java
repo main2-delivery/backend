@@ -1,8 +1,15 @@
 package com.main2.delivery.store.repository;
 
+import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
 import org.springframework.jdbc.support.KeyHolder;
@@ -17,14 +24,63 @@ import lombok.RequiredArgsConstructor;
 public class IngredientRepository {
     private final JdbcClient jdbcClient;
 
+    // [목적] 모든 매장에 있는 고정 칸
+    private static final String BASE_COLUMNS = "ingredient_id, name, unit, stock, safety_stock";
+    // [목적] 고정 칸 -> 이 매장의 항목 칸(cf_번호)을 붙인 SELECT 목록
+    // 칸 이름은 서버가 번호로만 만든 것이라 SQL에 붙여도 안전
+    private String selectColumns(List<CustomColumnRow> columns){
+        StringBuilder sb = new StringBuilder(BASE_COLUMNS);
+        for(CustomColumnRow column : columns){
+            sb.append(",`").append(CustomColumnRow.columnName(column.customColumnId())).append('`');
+        }
+        return sb.toString();
+    }
+
+    // [목적] 매장마다 칸 수가 달라서 고정 record로 못 받음 -> 한 줄 씩 읽기
+    private RowMapper<IngredientRow> rowMapper(List<CustomColumnRow> columns){
+        return (rs, rowNum) -> {
+            Map<Long, Object> customValues = new LinkedHashMap<>(); // 항목 순서 유지, null
+
+            for(CustomColumnRow column : columns){
+                customValues.put(column.customColumnId(), readValue(rs, column));
+            }
+            return new IngredientRow(
+                    rs.getLong("ingredient_id"),
+                    rs.getString("name"),
+                    rs.getString("unit"),
+                    rs.getLong("stock"),
+                    rs.getLong("safety_stock"),
+                    customValues);
+        };
+    }
+
+    // [목적] 항목 타입에 맞게 값 꺼내기
+    private Object readValue(ResultSet rs, CustomColumnRow column) throws SQLException{
+        String name = CustomColumnRow.columnName(column.customColumnId());
+        return switch (column.type()){
+            case TEXT -> rs.getString(name);
+            case NUMBER -> toPlainNumber(rs.getBigDecimal(name));
+            case DATE -> rs.getObject(name, LocalDate.class);   // JSON에서 "2026-12-20"
+        };
+    }
+
+    // [목적] DECIMAL(15, 3)의 1200.000 -> 1200, 0.500 -> 0.5
+    // stripTrailingZeros 만 하면 1200 이 1.2E+3 이 됨 → 문자열로 펼쳐서 다시 만듦
+    private BigDecimal toPlainNumber(BigDecimal value){
+        if(value == null){
+            return null;
+        }
+        return new BigDecimal(value.stripTrailingZeros().toPlainString());
+    }
+
     // [목적] 재료 목록 이름순
-    public List<IngredientRow> findAll(){
-        String sql = "SELECT ingredient_id, name, unit, stock, safety_stock FROM "
+    public List<IngredientRow> findAll(List<CustomColumnRow> columns){
+        String sql = "SELECT " + selectColumns(columns) + " FROM "
                     + TenantContext.table("ingredient")
                     + " WHERE deleted_at IS NULL"
                     + " ORDER BY name";
         return jdbcClient.sql(sql)
-                .query(IngredientRow.class)
+                .query(rowMapper(columns))
                 .list();
     }
 
@@ -43,22 +99,22 @@ public class IngredientRepository {
     }
 
     // [목적] 재료 하나 (수정 후 응답용). 삭제된 재료는 없는 것으로 봄
-    public Optional<IngredientRow> findById(Long ingredientId){
-        String sql = "SELECT ingredient_id, name, unit, stock, safety_stock FROM "
+    public Optional<IngredientRow> findById(Long ingredientId, List<CustomColumnRow> columns){
+        String sql = "SELECT " + selectColumns(columns) + " FROM "
                     + TenantContext.table("ingredient")
                     + " WHERE ingredient_id = ? AND deleted_at IS NULL";
 
-        return jdbcClient.sql(sql).param(ingredientId).query(IngredientRow.class).optional();
+        return jdbcClient.sql(sql).param(ingredientId).query(rowMapper(columns)).optional();
     }
 
     // [목적] 안전 재고 미만 재료 (부족 목록). 모자란 비율이 큰 것부터 보이도록 정렬
-    public List<IngredientRow> findLowStock(){
-        String sql = "SELECT ingredient_id, name, unit, stock, safety_stock FROM "
+    public List<IngredientRow> findLowStock(List<CustomColumnRow> columns){
+        String sql = "SELECT " + selectColumns(columns) + " FROM "
                     + TenantContext.table("ingredient")
                     + " WHERE deleted_at IS NULL AND stock < safety_stock"
                     + " ORDER BY stock / safety_stock, name";
 
-        return jdbcClient.sql(sql).query(IngredientRow.class).list();
+        return jdbcClient.sql(sql).query(rowMapper(columns)).list();
     }
 
     // [목적] 이름 안전 재고 수정. 바뀐 행 수를 돌려줌 (0이면 없는 재료 또는 이미 삭제됨)
