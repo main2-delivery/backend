@@ -20,7 +20,12 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 같은 매장에 같은 이름 재료를 또 등록 (ingredient 표 uk_ingredient_name 위반) → 409
     INGREDIENT_ALREADY_EXISTS(HttpStatus.CONFLICT, "같은 이름의 재료가 이미 있습니다."),
     // [목적] 없는 재료이거나 이미 삭제된 재료를 수정 삭제하려함 -> 404
-    INGREDIENT_NOT_FOUND(HttpStatus.NOT_FOUND , "재료를 찾을수 없습니다.");
+    INGREDIENT_NOT_FOUND(HttpStatus.NOT_FOUND , "재료를 찾을수 없습니다."),
+    CUSTOM_COLUMN_ALREADY_EXISTS(HttpStatus.CONFLICT, "같은 이름의 항목이 이미 있습니다"),
+    CUSTOM_COLUMN_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "항목은 최대 20개까지 추가할 수 있습니다."),
+    CUSTOM_COLUMN_UNIT_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "단위는 숫자 항목에만 지정할 수 있습니다."),
+    // [목적] 정의는 저장했는데 ALTER(컬럼 추가)가 실패함 → 정의를 되돌리고 500
+    CUSTOM_COLUMN_CREATE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "항목을 추가하지 못했습니다. 잠시후 다시 시도해주세요.");
 
     private final HttpStatus status;
     private final String message;
