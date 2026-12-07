@@ -40,7 +40,7 @@ public class TossReconciler {
                     items.add(item(target, mismatch));
                 }
             }catch(TossPaymentException e){
-                if(e.getHttpStatus() == 404){
+                if(e.isPaymentNotFound()){
                     // [1] 토스에 결제 기록 없음: 우리도 돈을 안 받은 상태면 정상
                     checked++;
                     if(target.paid()){
@@ -59,7 +59,7 @@ public class TossReconciler {
     }
 
     // [2] 비교: 다르면 설명 같은면 null
-    private String compare(TossCheckTarget target, TossPaymentResponse toss){
+    public String compare(TossCheckTarget target, TossPaymentResponse toss){
         String tossStatus = toss.status();
         int tossBalance = toss.balanceAmount() == null ? 0 : toss.balanceAmount();
         if(!target.paid()){

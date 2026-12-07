@@ -25,4 +25,9 @@ public class TossPaymentException extends RuntimeException{
     public boolean isOurConfigError(){
         return httpStatus == 400 || httpStatus == 403;
     }
+
+    // 결제 조회에서 "그 주문번호의 결제가 없음"인지 (404라도 NOT_FOUND_MERCHANT 같은 우리 키 문제는 제외)
+    public boolean isPaymentNotFound(){
+        return httpStatus == 404 && "NOT_FOUND_PAYMENT".equals(code);
+    }
 }
