@@ -18,6 +18,7 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.OneToOne;
 import jakarta.persistence.Table;
+import jakarta.persistence.Version;
 import lombok.AccessLevel;
 import lombok.Builder;
 import lombok.Getter;
@@ -70,6 +71,14 @@ public class DeliveryEntity extends BaseTimeEntity {
     @Column(name = "completed_at")
     private LocalDateTime completedAt;
 
+    // #37: 배정할 때 로봇 → 가게 직선거리(m). 배정 전에는 null. 배차 전략 Before/After 비교 기준
+    @Column(name = "dispatch_distance_m")
+    private Integer dispatchDistanceM;
+
+    // #37: 같은 배달을 동시에 두 번 배정하지 않게 (스케줄러 vs 수동 API). 늦게 커밋한 쪽이 실패
+    @Version
+    private Long version;
+
     @Builder
     private DeliveryEntity(OrderEntity order, BigDecimal pickupLat, BigDecimal pickupLng,
             BigDecimal dropoffLat, BigDecimal dropoffLng) {
@@ -92,10 +101,11 @@ public class DeliveryEntity extends BaseTimeEntity {
     }
 
     // 로봇 배정: WAITING -> ASSIGNED
-    public void assign(RobotEntity robot, LocalDateTime now){
+    public void assign(RobotEntity robot, LocalDateTime now, int dispatchDistanceM){
         this.robot = robot;
         this.status = DeliveryStatus.ASSIGNED;
         this.assignedAt = now;
+        this.dispatchDistanceM = dispatchDistanceM;
     }
 
     // 가게에서 출발: ASSIGNED -> DELIVERING
