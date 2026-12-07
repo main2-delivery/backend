@@ -11,6 +11,7 @@ import com.main2.delivery.owner.dto.store.StoreCategoryResponseDto;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
+import com.main2.delivery.owner.dto.store.StoreNoticeRequestDto;
 import com.main2.delivery.owner.dto.store.StoreStatus;
 import com.main2.delivery.owner.dto.store.StoreStatusRequestDto;
 import com.main2.delivery.owner.dto.store.StoreStatusResponseDto;
@@ -34,12 +35,15 @@ public class StoreService {
 
     private static final String PHONE_PATTERN = "\\d{2,4}-\\d{3,4}-\\d{4}";
     private static final String BUSINESS_NUMBER_PATTERN = "\\d{3}-\\d{2}-\\d{5}";
+    static final int MAX_DESCRIPTION_LENGTH = 500;
+    static final int MAX_NOTICE_LENGTH = 1000;
 
     private final StoreRepository storeRepository;
     private final StoreCategoryRepository storeCategoryRepository;
     private final OwnerRepository ownerRepository;
     private final GeoCodingService geoCodingService;
     private final StoreOwnershipChecker storeOwnershipChecker;
+    private final StoreClosureService storeClosureService;
 
     // 1. 입점 신청: 주소를 좌표로 못 바꾸면 가게를 만들지 않는다
     @Transactional
@@ -77,9 +81,9 @@ public class StoreService {
         return result;
     }
 
-    // 3. 가게 정보 조회
+    // 3. 가게 정보 조회 (지금 휴무 중이면 activeClosure 포함)
     public StoreDetailResponseDto getMyStore(Long ownerId, Long storeId) {
-        return StoreDetailResponseDto.from(storeOwnershipChecker.findMyStore(ownerId, storeId));
+        return toDetail(storeOwnershipChecker.findMyStore(ownerId, storeId));
     }
 
     // 4. 가게 정보 수정: 엔티티 값만 바꾸면 트랜잭션이 끝날 때 UPDATE 된다
@@ -94,7 +98,7 @@ public class StoreService {
         store.setDeliveryFee(request.getDeliveryFee());
         store.setDeliveryRadiusM(request.getDeliveryRadiusM());
         store.setImageUrl(request.getLogoUrl());
-        return StoreDetailResponseDto.from(store);
+        return toDetail(store);
     }
 
     // 4-1. 가게 기본 정보 수정 (이름·카테고리·주소). 주소가 바뀐 경우만 좌표를 다시 구하고, 못 구하면 아무것도 바꾸지 않는다
@@ -115,7 +119,26 @@ public class StoreService {
         }
         store.setStoreName(request.getName().trim());
         store.setCategory(category);
-        return StoreDetailResponseDto.from(store);
+        return toDetail(store);
+    }
+
+    // 4-2. 가게 소개·가게 알림 저장 (DUDU-98). 빈 값이면 지움(NULL)
+    @Transactional
+    public StoreDetailResponseDto updateNotice(Long ownerId, Long storeId, StoreNoticeRequestDto request) {
+        StoreEntity store = storeOwnershipChecker.findMyStore(ownerId, storeId);
+
+        String description = normalize(request.getDescription());
+        String notice = normalize(request.getNotice());
+
+        if((description != null && description.length() > MAX_DESCRIPTION_LENGTH)
+        || (notice != null && notice.length() > MAX_NOTICE_LENGTH)) {
+            throw new BusinessException(OwnerErrorCode.STORE_INVALID_NOTICE);
+        }
+
+        store.setDescription(description);
+        store.setNotice(notice);
+
+        return toDetail(store);
     }
 
     // 5. 영업 상태 변경: 고객 서버가 같은 DB 를 읽으므로 커밋되면 가게 목록·상세·주문 가능 여부에 바로 반영된다
@@ -188,6 +211,16 @@ public class StoreService {
         if (isBlank(address) || address.trim().length() > 255) {
             throw new BusinessException(OwnerErrorCode.STORE_INVALID_ADDRESS);
         }
+    }
+
+    // 앞뒤 공백을 빼고, 비었으면 null (DB 에 빈 문자열 대신 NULL 로)
+    private String normalize(String value) {
+        return isBlank(value) ? null : value.trim();
+    }
+
+    // 상세 응답 = 가게 + 지금 휴무 (영업 상태 칩 옆 "임시 휴무 중" 표시용)
+    private StoreDetailResponseDto toDetail(StoreEntity store) {
+        return StoreDetailResponseDto.from(store, storeClosureService.findActive(store.getId()).orElse(null));
     }
 
     private boolean isBlank(String value) {

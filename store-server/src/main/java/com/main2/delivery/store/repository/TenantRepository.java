@@ -1,5 +1,6 @@
 package com.main2.delivery.store.repository;
 
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -34,5 +35,12 @@ public class TenantRepository {
                 .param(storeId)
                 .query(TenantRow.class)
                 .optional();
+    }
+
+    // 서버 시작시 마이그레이션할 매장 목록
+    public List<TenantRow> findAllActive(){
+        return jdbcClient.sql("SELECT store_id, owner_id, schema_name, status FROM tenant WHERE status = 'ACTIVE' ORDER BY store_id")
+                .query(TenantRow.class)
+                .list();
     }
 }

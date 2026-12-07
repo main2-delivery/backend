@@ -6,7 +6,9 @@ import com.main2.delivery.core.entity.StoreCategoryEntity;
 import com.main2.delivery.owner.dto.store.StoreBasicInfoRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
+import com.main2.delivery.owner.dto.store.StoreClosureResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
+import com.main2.delivery.owner.dto.store.StoreNoticeRequestDto;
 import com.main2.delivery.owner.dto.store.StoreStatusRequestDto;
 import com.main2.delivery.owner.dto.store.StoreStatusResponseDto;
 import com.main2.delivery.owner.dto.store.StoreUpdateRequestDto;
@@ -27,6 +29,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
@@ -55,13 +58,14 @@ class StoreServiceTest {
     @Mock StoreCategoryRepository storeCategoryRepository;
     @Mock OwnerRepository ownerRepository;
     @Mock GeoCodingService geoCodingService;
+    @Mock StoreClosureService storeClosureService;   // 지금 휴무 조회 (기본: 휴무 없음 = Optional.empty)
     StoreService storeService;
 
     // 내 가게 확인은 공통 부품을 실제로 써서 404·403 규칙까지 확인 (리포지토리만 가짜)
     @BeforeEach
     void setUp() {
         storeService = new StoreService(storeRepository, storeCategoryRepository, ownerRepository, geoCodingService,
-                new StoreOwnershipChecker(storeRepository));
+                new StoreOwnershipChecker(storeRepository), storeClosureService);
         // 1번 카테고리(치킨)는 있다고 둔다. 신청 전에 형식 오류로 끝나는 테스트는 안 쓰므로 lenient
         lenient().when(storeCategoryRepository.findById(CATEGORY_ID))
                 .thenReturn(Optional.of(StoreCategoryEntity.builder().categoryName("치킨").sortOrder(1).build()));
@@ -407,6 +411,94 @@ class StoreServiceTest {
         given(storeRepository.findById(10L)).willReturn(Optional.of(otherStore));
 
         assertError(() -> storeService.changeStatus(OWNER_ID, 10L, new StoreStatusRequestDto("CLOSED")),
+                OwnerErrorCode.STORE_NOT_OWNER);
+    }
+
+    // ===== DUDU-98 가게 소개·알림, 지금 휴무 =====
+
+    @Test
+    @DisplayName("가게 정보 조회에 지금 휴무(activeClosure)와 소개·알림이 같이 나간다")
+    void getMyStore_includesActiveClosureAndNotice() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);
+        store.setDescription("30년 전통 떡볶이");
+        store.setNotice("12/25 휴무입니다");
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+        StoreClosureResponseDto closure = StoreClosureResponseDto.builder().closureId(5L)
+                .startAt(LocalDateTime.of(2026, 12, 3, 12, 0)).endAt(LocalDateTime.of(2026, 12, 3, 23, 59))
+                .reason("재료 소진").active(true).build();
+        given(storeClosureService.findActive(10L)).willReturn(Optional.of(closure));
+
+        StoreDetailResponseDto result = storeService.getMyStore(OWNER_ID, 10L);
+
+        assertThat(result.getActiveClosure().getReason()).isEqualTo("재료 소진");
+        assertThat(result.getDescription()).isEqualTo("30년 전통 떡볶이");
+        assertThat(result.getNotice()).isEqualTo("12/25 휴무입니다");
+    }
+
+    @Test
+    @DisplayName("휴무가 없으면 activeClosure 는 null")
+    void getMyStore_noActiveClosure() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+
+        assertThat(storeService.getMyStore(OWNER_ID, 10L).getActiveClosure()).isNull();
+    }
+
+    @Test
+    @DisplayName("소개·알림 저장: 앞뒤 공백을 빼고 저장한다")
+    void updateNotice_trimsAndSaves() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+
+        StoreDetailResponseDto result = storeService.updateNotice(OWNER_ID, 10L,
+                new StoreNoticeRequestDto("  30년 전통  ", " 12/25 휴무\n주차 가능 "));
+
+        assertThat(store.getDescription()).isEqualTo("30년 전통");
+        assertThat(store.getNotice()).isEqualTo("12/25 휴무\n주차 가능");
+        assertThat(result.getNotice()).isEqualTo("12/25 휴무\n주차 가능");
+    }
+
+    @Test
+    @DisplayName("소개·알림이 빈 값(공백만·null)이면 지운다(NULL)")
+    void updateNotice_blankClears() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);
+        store.setDescription("예전 소개");
+        store.setNotice("예전 알림");
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+
+        storeService.updateNotice(OWNER_ID, 10L, new StoreNoticeRequestDto("   ", null));
+
+        assertThat(store.getDescription()).isNull();
+        assertThat(store.getNotice()).isNull();
+    }
+
+    @Test
+    @DisplayName("소개 500자·알림 1,000자는 되고, 넘으면 400 STORE_INVALID_NOTICE 이고 둘 다 안 바뀐다")
+    void updateNotice_length() {
+        StoreEntity store = storeOwnedBy(OWNER_ID);
+        store.setDescription("예전 소개");
+        store.setNotice("예전 알림");
+        given(storeRepository.findById(10L)).willReturn(Optional.of(store));
+
+        assertError(() -> storeService.updateNotice(OWNER_ID, 10L, new StoreNoticeRequestDto("가".repeat(501), "새 알림")),
+                OwnerErrorCode.STORE_INVALID_NOTICE);
+        assertError(() -> storeService.updateNotice(OWNER_ID, 10L, new StoreNoticeRequestDto("새 소개", "가".repeat(1001))),
+                OwnerErrorCode.STORE_INVALID_NOTICE);
+        assertThat(store.getDescription()).isEqualTo("예전 소개");
+        assertThat(store.getNotice()).isEqualTo("예전 알림");
+
+        storeService.updateNotice(OWNER_ID, 10L, new StoreNoticeRequestDto("가".repeat(500), "가".repeat(1000)));
+        assertThat(store.getDescription()).hasSize(500);
+        assertThat(store.getNotice()).hasSize(1000);
+    }
+
+    @Test
+    @DisplayName("다른 업주의 가게 소개·알림을 바꾸면 403")
+    void updateNotice_otherOwnersStore() {
+        StoreEntity otherStore = storeOwnedBy(OTHER_OWNER_ID);
+        given(storeRepository.findById(10L)).willReturn(Optional.of(otherStore));
+
+        assertError(() -> storeService.updateNotice(OWNER_ID, 10L, new StoreNoticeRequestDto("소개", "알림")),
                 OwnerErrorCode.STORE_NOT_OWNER);
     }
 }

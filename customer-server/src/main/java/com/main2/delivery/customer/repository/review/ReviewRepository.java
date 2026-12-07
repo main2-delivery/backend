@@ -28,4 +28,8 @@ public interface ReviewRepository extends JpaRepository<ReviewEntity, Long> {
 
     // 내 리뷰 하나 (남의 리뷰면 비어 있음)
     Optional<ReviewEntity> findByIdAndUserId(Long id, Long userId);
+
+    // 내 리뷰 최신순 (가게를 같이 가져와서 가게 이름 조회 N+1 방지)
+    @EntityGraph(attributePaths = "store")
+    Page<ReviewEntity> findByUserIdOrderByCreatedAtDescIdDesc(Long userId, Pageable pageable);
 }

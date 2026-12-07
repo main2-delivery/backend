@@ -6,6 +6,7 @@ import com.main2.delivery.owner.dto.store.StoreBasicInfoRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateRequestDto;
 import com.main2.delivery.owner.dto.store.StoreCreateResponseDto;
 import com.main2.delivery.owner.dto.store.StoreDetailResponseDto;
+import com.main2.delivery.owner.dto.store.StoreNoticeRequestDto;
 import com.main2.delivery.owner.dto.store.StoreStatusRequestDto;
 import com.main2.delivery.owner.dto.store.StoreStatusResponseDto;
 import com.main2.delivery.owner.dto.store.StoreSummaryResponseDto;
@@ -26,7 +27,8 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-// 업주 가게 API: 입점 신청, 내 가게 목록, 가게 정보 조회·수정, 기본 정보(이름·카테고리·주소) 수정, 영업 상태 변경
+// 업주 가게 API: 입점 신청, 내 가게 목록, 가게 정보 조회·수정, 기본 정보(이름·카테고리·주소) 수정, 소개·알림 저장, 영업 상태 변경
+// 임시 휴무는 StoreClosureController
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/owner/stores")
@@ -69,6 +71,14 @@ public class StoreController {
                                                                @PathVariable Long storeId,
                                                                @RequestBody StoreBasicInfoRequestDto request) {
         return ApiResponse.ok(storeService.updateBasicInfo(user.id(), storeId, request));
+    }
+
+    // 4-2. 가게 소개·가게 알림 저장 (DUDU-98)
+    @PutMapping("/{storeId}/notice")
+    public ApiResponse<StoreDetailResponseDto> updateNotice(@AuthenticationPrincipal LoginUser user,
+                                                            @PathVariable Long storeId,
+                                                            @RequestBody StoreNoticeRequestDto request) {
+        return ApiResponse.ok(storeService.updateNotice(user.id(), storeId, request));
     }
 
     // 5. 영업 상태 변경 (OPEN / PREPARING / PAUSED / CLOSED)

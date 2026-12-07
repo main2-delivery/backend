@@ -15,6 +15,7 @@ import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.entity.ReviewEntity;
+import com.main2.delivery.customer.dto.review.MyReviewResponse;
 import com.main2.delivery.customer.dto.review.ReviewListResponse;
 import com.main2.delivery.customer.dto.review.ReviewRequest;
 import com.main2.delivery.customer.dto.review.ReviewResponse;
@@ -37,9 +38,7 @@ public class ReviewService {
     // [1] 가게 리뷰 목록 + 평균·개수 (수집 리뷰 포함, 최신순)
     @Transactional(readOnly = true)
     public ReviewListResponse findStoreReviews(Long storeId, int page, int size) {
-        if (page < 0 || size < 1 || size > 50) {
-            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "page는 0 이상, size는 1~50");
-        }
+        checkPage(page, size);
         if (!storeRepository.existsById(storeId)) {
             throw new BusinessException(CommonErrorCode.COMMON_NOT_FOUND, "가게 없음");
         }
@@ -111,10 +110,30 @@ public class ReviewService {
         reviewRepository.delete(review);
     }
 
+    // [5] 내 리뷰 목록 (최신순, 가게 이름·주문 번호 포함)
+    @Transactional(readOnly = true)
+    public List<MyReviewResponse> findMyReviews(Long userId, int page, int size) {
+        checkPage(page, size);
+        Page<ReviewEntity> result =
+                reviewRepository.findByUserIdOrderByCreatedAtDescIdDesc(userId, PageRequest.of(page, size));
+        List<MyReviewResponse> reviews = new ArrayList<>();
+        for (ReviewEntity review : result.getContent()) {
+            reviews.add(new MyReviewResponse(review));
+        }
+        return reviews;
+    }
+
     // 내 리뷰 한 건 (없거나 남의 리뷰면 404)
     private ReviewEntity findMine(Long userId, Long reviewId) {
         return reviewRepository.findByIdAndUserId(reviewId, userId)
                 .orElseThrow(() -> new BusinessException(ReviewErrorCode.REVIEW_NOT_FOUND));
+    }
+
+    // page는 0 이상, size는 1~50
+    private void checkPage(int page, int size) {
+        if (page < 0 || size < 1 || size > 50) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "page는 0 이상, size는 1~50");
+        }
     }
 
     // 별점은 1~5 정수 필수

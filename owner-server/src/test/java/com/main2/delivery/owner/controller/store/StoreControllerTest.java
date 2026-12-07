@@ -157,4 +157,29 @@ class StoreControllerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("COMMON_INVALID_INPUT"));
     }
+
+    @Test
+    @DisplayName("가게 소개·알림 저장: 200과 저장된 값 (DUDU-98)")
+    void updateNotice_ok() throws Exception {
+        given(storeService.updateNotice(eq(1L), eq(10L), any())).willReturn(
+                StoreDetailResponseDto.builder().storeId(10L).description("30년 전통").notice("12/25 휴무").build());
+
+        mockMvc.perform(asOwner(put("/api/owner/stores/10/notice")).content("""
+                        {"description":"30년 전통","notice":"12/25 휴무"}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.notice").value("12/25 휴무"))
+                .andExpect(jsonPath("$.data.activeClosure").doesNotExist());
+    }
+
+    @Test
+    @DisplayName("가게 알림이 너무 길면 400 STORE_INVALID_NOTICE (DUDU-98)")
+    void updateNotice_tooLong() throws Exception {
+        given(storeService.updateNotice(eq(1L), eq(10L), any()))
+                .willThrow(new BusinessException(OwnerErrorCode.STORE_INVALID_NOTICE));
+
+        mockMvc.perform(asOwner(put("/api/owner/stores/10/notice")).content("""
+                        {"description":"","notice":"너무 긴 알림"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("STORE_INVALID_NOTICE"));
+    }
 }
