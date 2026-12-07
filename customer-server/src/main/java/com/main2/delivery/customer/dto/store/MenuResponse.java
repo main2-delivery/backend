@@ -1,10 +1,12 @@
 package com.main2.delivery.customer.dto.store;
 
 import com.main2.delivery.core.entity.MenuEntity;
-
+import lombok.AccessLevel;
 import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Getter
+@NoArgsConstructor(access = AccessLevel.PRIVATE)   // Redis 캐시에서 JSON → 객체로 되돌릴 때 Jackson이 사용
 public class MenuResponse {
 
     private Long menuId;
