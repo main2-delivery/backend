@@ -1,5 +1,6 @@
 package com.main2.delivery.delivery.location;
 
+import java.time.Instant;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -13,6 +14,7 @@ import com.main2.delivery.common.util.GeoMath.LatLng;
 import com.main2.delivery.core.entity.DeliveryEntity;
 import com.main2.delivery.core.entity.DeliveryStatus;
 import com.main2.delivery.core.entity.RobotEntity;
+import com.main2.delivery.core.event.RobotLocation;
 import com.main2.delivery.delivery.service.DeliveryService;
 
 import lombok.extern.slf4j.Slf4j;
@@ -25,15 +27,22 @@ import lombok.extern.slf4j.Slf4j;
 public class RobotLocationService {
 
     private final DeliveryService deliveryService;
+    private final RobotLocationPublisher robotLocationPublisher;
     private final double arrivalRadiusM;
+    private final double metersPerSecond; // 시연 속도 (실제 속도 × 배속), 남은 시간 계산용
 
     // 로봇 id -> 지금 위치. 스케줄러와 API가 동시에 볼 수 있어 ConcurrentHashMap
     private final Map<Long, LatLng> positions = new ConcurrentHashMap<>();
 
     public RobotLocationService(DeliveryService deliveryService,
-            @Value("${ddip.delivery.arrival-radius-m}") double arrivalRadiusM ){
+            RobotLocationPublisher robotLocationPublisher,
+            @Value("${ddip.delivery.arrival-radius-m}") double arrivalRadiusM,
+            @Value("${ddip.delivery.robot-speed-mps}") double speedMps,
+            @Value("${ddip.delivery.time-scale}") double timeScale ){
         this.deliveryService = deliveryService;
+        this.robotLocationPublisher = robotLocationPublisher;
         this.arrivalRadiusM = arrivalRadiusM;
+        this.metersPerSecond = speedMps * timeScale;
     }
 
     // 로봇의 지금 위치: 이동 중이면 메모리, 아니면 DB에 마지막으로 저장된 위치
@@ -57,6 +66,7 @@ public class RobotLocationService {
     public void update(DeliveryEntity delivery, LatLng position){
         RobotEntity robot = delivery.getRobot();
         positions.put(robot.getId(), position);
+        publish(delivery, robot, position);
 
         LatLng target = targetOf(delivery);
         double remaining = GeoMath.meters(position.lat(), position.lng(), target.lat(), target.lng());
@@ -81,5 +91,30 @@ public class RobotLocationService {
             // 수동 API로 먼저 단계를 넘긴 경우 등. 다음 주기에 최신 상태로 다시 판정
             log.warn("도착 처리 실패, 다음 주기에 다시 판정 orderId={} : {}", orderId, e.getMessage());
         }
+    }
+
+    // 고객 추적 화면용 위치 전송, 남은 시간 = 고객 집까지 남은 거리 / 시연 속도
+    private void publish(DeliveryEntity delivery, RobotEntity robot, LatLng position){
+        boolean toStore = delivery.getStatus() == DeliveryStatus.ASSIGNED;
+        double remainingMeters;
+        if(toStore){
+            // 가게까지 + 가게에서 고객 집까지
+            remainingMeters = GeoMath.meters(position.lat(), position.lng(), 
+                            delivery.getPickupLat().doubleValue(), delivery.getPickupLng().doubleValue()
+                    + GeoMath.meters(delivery.getPickupLat(), delivery.getDropoffLng(), 
+                            delivery.getDropoffLat(), delivery.getDropoffLng()));
+        } else {
+            remainingMeters = GeoMath.meters(position.lat(), position.lng(), 
+                    delivery.getDropoffLat().doubleValue(), delivery.getDropoffLng().doubleValue());
+        }
+        robotLocationPublisher.publish(new RobotLocation(
+                delivery.getOrder().getId(),
+                robot.getId(),
+                robot.getName(),
+                position.lat(),
+                position.lng(),
+                toStore ? RobotLocation.TO_STORE : RobotLocation.TO_CUSTOMER,
+                Math.round(remainingMeters / metersPerSecond),
+                Instant.now()));
     }
 }
