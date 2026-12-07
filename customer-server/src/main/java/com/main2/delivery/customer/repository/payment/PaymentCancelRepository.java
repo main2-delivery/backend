@@ -41,4 +41,10 @@ public interface PaymentCancelRepository extends JpaRepository<PaymentCancelEnti
 
     // [4] 결제의 환불 내역 (오래된 순)
     List<PaymentCancelEntity> findByPaymentIdOrderByIdAsc(Long paymentId);
+
+    // [5] 이 토스 취소 거래가 이미 기록돼 있는지 (웹훅 재전송·우리 환불과 중복 방지)
+    boolean existsByTransactionKey(String transactionKey);
+
+    // [6] 진행 중인 환불(REQUESTED)이 있는지
+    boolean existsByPaymentIdAndStatus(Long paymentId, PaymentCancelStatus status);
 }
