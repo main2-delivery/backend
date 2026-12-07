@@ -31,7 +31,7 @@ public class PaymentService {
         checkRequest(req);
         PaymentConfirmTarget target = paymentConfirmer.start(userId, req);
 
-        // 검증6: 멱등키를 붙여 토스 승인(트랜젝션 밖)
+        // 검증6단계 : 멱등키를 붙여 토스 승인(트랜젝션 밖)
         TossConfirmResult result;
         try{
             result = tossPaymentsClient.confirm(req.getPaymentKey(), target.pgOrderId(), target.amount(), target.idempotencyKey());
@@ -55,7 +55,7 @@ public class PaymentService {
             throw new BusinessException(PaymentErrorCode.PAYMENT_PG_UNAVAILABLE);
         }
 
-        // 검증7: 토스 응답이 우리가 요청한것과 같은지 (응답도 그대로 믿지 않음)
+        // 검증7단계 : 토스 응답이 우리가 요청한것과 같은지 (응답도 그대로 믿지 않음)
         String mismatch = verifyResponse(target, req, result.payment());
         if(mismatch != null){
             // 돈은 나갔는데 내용이 다름 -> 주문 확정 안함. 자동보상 취소는 dudu-103
@@ -64,6 +64,7 @@ public class PaymentService {
             throw new BusinessException(PaymentErrorCode.PAYMENT_PG_ERROR);
         }
 
+        // 8단계: 토스는 돈 받았지만 우리 저장이 실패하면 환불
         try{
             return paymentConfirmer.complete(target.paymentId(), result);
         }catch(RuntimeException e){
@@ -90,6 +91,7 @@ public class PaymentService {
         }
         return null;
     }
+
 
     private void checkRequest(PaymentConfirmRequest req){
         if(req == null || isBlank(req.getPaymentKey()) || isBlank(req.getOrderId()) || req.getAmount() == null || req.getAmount() <= 0){

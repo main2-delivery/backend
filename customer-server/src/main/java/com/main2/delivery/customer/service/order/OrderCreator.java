@@ -77,7 +77,7 @@ public class OrderCreator {
             throw new BusinessException(OrderErrorCode.ORDER_OUT_OF_DELIVERY_AREA);
         }
 
-        // 메뉴 검증 + 금액을 현재 DB 가격으로 다시 계산
+        // 검증1단계: 메뉴 검증 + 금액을 현재 DB 가격으로 다시 계산
         List<MenuEntity> menus = new ArrayList<>();
         List<Integer> quantities = new ArrayList<>();
         int menuAmount = 0;
