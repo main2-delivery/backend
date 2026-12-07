@@ -9,9 +9,17 @@
 - 팀: 5명 · [main2-delivery](https://github.com/main2-delivery)
 - 스택: Java 17 · Spring Boot 4.1 · JPA · Flyway · MySQL · Redis · SSE · Toss Payments · FCM · Prometheus/Grafana/k6
 
-> 🚧 **개발 진행 중인 저장소입니다.** 화면·시연·성과 수치는 기능이 완성되는 대로 채워 갑니다.
+> 🚧 **개발 진행 중인 저장소입니다.** 화면은 아직 임시이고, 시연·성과 수치는 기능이 완성되는 대로 채워 갑니다.
 
-<!-- TODO: 메인 이미지 (docs/images/main.png) — 고객 앱 + 업주 웹 화면을 나란히 -->
+![고객 앱(가게·주문 현황)과 업주 웹(새 주문 팝업)](docs/images/main.png)
+
+## 시연
+
+**고객이 주문하면 업주 화면에 바로 뜨고, 업주가 접수·조리 완료를 누르면 고객 화면이 그 자리에서 바뀌는 장면** — 왼쪽은 고객 앱(Flutter), 오른쪽은 업주 웹(React)이며, 로컬에서 서버 4개를 모두 띄워 찍었습니다.
+
+![주문 → 실시간 접수 → 조리 완료](docs/images/demo.gif)
+
+> 토스 결제위젯은 테스트 모드로 띄웠고, 결제 **승인** 한 단계만 시연용으로 서버에서 대신 처리했습니다 (테스트 결제창이 카드사 인증·토스 로그인으로 넘어가 자동 녹화가 어려움). 그 뒤의 주문 이벤트·SSE·화면 갱신은 실제 동작입니다.
 
 ## 관련 저장소
 
@@ -52,30 +60,7 @@
 
 ## 시스템 구성
 
-<!-- TODO: 시스템 구성도 이미지 (docs/images/architecture.png) -->
-
-```mermaid
-flowchart LR
-    CA[고객 앱<br/>Flutter] --> CS
-    OW[업주 웹<br/>React] --> OS
-    OW --> SS
-
-    subgraph backend
-        CS[customer-server<br/>:8081]
-        OS[owner-server<br/>:8082]
-        DS[delivery-server<br/>:8083]
-        SS[store-server<br/>:8084]
-    end
-
-    CS <-- OrderEvent<br/>/internal/** --> OS
-    OS -- OrderEvent --> DS
-    CS --> TOSS[Toss Payments]
-    CS --> FCM[FCM]
-
-    CS & OS & DS --> DB[(MySQL<br/>ddip)]
-    SS --> SDB[(MySQL<br/>ddip_saas + 매장별 스키마)]
-    CS & OS --> R[(Redis)]
-```
+![띱 시스템 구성도](docs/images/architecture.png)
 
 | 모듈 | 역할 | 포트 |
 | --- | --- | --- |
@@ -121,14 +106,14 @@ flowchart LR
 
 ## 팀
 
-<!-- TODO: 이름·담당 확인 필요 -->
+<!-- TODO: 담당 내용은 커밋 기록 기준 정리. 팀원 확인 후 수정 -->
 
 | 이름 | GitHub | 담당 |
 | --- | --- | --- |
-| | [@SeungMinShin01](https://github.com/SeungMinShin01) | 프로젝트 구조, 인증·보안, 서버 간 이벤트, 배달 서버 |
-| | [@hanwooya361](https://github.com/hanwooya361) | 장바구니·주문·주문 추적(SSE), 결제·환불·대사 |
+| 신승민 | [@SeungMinShin01](https://github.com/SeungMinShin01) | 프로젝트 구조, 인증·보안, 서버 간 이벤트, 배달 서버 |
+| 조현우 | [@hanwooya361](https://github.com/hanwooya361) | 장바구니·주문·주문 추적(SSE), 결제·환불·대사 |
 | 정형진 | [@Hyeongjin3581](https://github.com/Hyeongjin3581) | 입점·가게 정보, 업주 주문 접수, 휴무·공지 |
-| | [@Jihwan0209](https://github.com/Jihwan0209) | 주소·가게 목록, 리뷰, 알림센터·FCM |
+| 김지환 | [@Jihwan0209](https://github.com/Jihwan0209) | 주소·가게 목록, 리뷰, 알림센터·FCM |
 | 김두현 | [@kimdoodoo12](https://github.com/kimdoodoo12) | 업주 메뉴·리뷰, 매장 관리 시스템(store-server) |
 
 <details>
