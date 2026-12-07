@@ -30,6 +30,7 @@ import com.main2.delivery.owner.dto.menu.MenuFlagRequest;
 import com.main2.delivery.owner.dto.menu.MenuRequest;
 import com.main2.delivery.owner.dto.menu.MenuResponse;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.menu.MenuBoardCacheEvictor;
 import com.main2.delivery.owner.repository.menu.MenuRepository;
 import com.main2.delivery.owner.repository.store.StoreRepository;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
@@ -48,6 +49,9 @@ class MenuServiceTest {
     @Mock
     StoreRepository storeRepository;
 
+    @Mock
+    MenuBoardCacheEvictor menuBoardCacheEvictor;
+
     MenuService menuService;
 
     static final Long MY_OWNER_ID = 17L;
@@ -62,7 +66,7 @@ class MenuServiceTest {
 
     @BeforeEach
     void setUp() {
-        menuService = new MenuService(menuRepository, new StoreOwnershipChecker(storeRepository));
+        menuService = new MenuService(menuRepository, new StoreOwnershipChecker(storeRepository), menuBoardCacheEvictor);
 
         OwnerEntity me = OwnerEntity.builder()
                 .phone("01011112222")
@@ -413,6 +417,100 @@ class MenuServiceTest {
 
             assertErrorCode(() -> menuService.copyMenu(MY_OWNER_ID, MY_MENU_ID), OwnerErrorCode.MENU_NOT_FOUND);
             verify(menuRepository, never()).save(any());
+        }
+    }
+
+    @Nested
+    @DisplayName("메뉴판 캐시 지우기 (DUDU-63)")
+    class EvictMenuBoardCache {
+
+        // 메뉴를 바꾸는 7곳 모두 "그 가게" 캐시 지우기를 예약해야 함
+        @Test
+        void 메뉴를_등록하면_그_가게_캐시를_지운다() {
+            given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.of(myStore));
+            given(menuRepository.save(any(MenuEntity.class))).willAnswer(invocation -> invocation.getArgument(0));
+
+            menuService.create(MY_OWNER_ID, MY_STORE_ID, request("양념치킨", "달콤한 양념", 25000, null));
+
+            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
+        }
+
+        @Test
+        void 메뉴를_수정하면_그_가게_캐시를_지운다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            menuService.updateMenu(MY_OWNER_ID, MY_MENU_ID, request("후라이드", "더 바삭", 22000, null));
+
+            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
+        }
+
+        @Test
+        void 메뉴를_삭제하면_그_가게_캐시를_지운다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            menuService.deleteMenu(MY_OWNER_ID, MY_MENU_ID);
+
+            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
+        }
+
+        @Test
+        void 품절을_바꾸면_그_가게_캐시를_지운다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            menuService.changeSoldOut(MY_OWNER_ID, MY_MENU_ID, flag(true));
+
+            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
+        }
+
+        @Test
+        void 숨김을_바꾸면_그_가게_캐시를_지운다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            menuService.changeHidden(MY_OWNER_ID, MY_MENU_ID, flag(true));
+
+            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
+        }
+
+        @Test
+        void 대표메뉴를_바꾸면_그_가게_캐시를_지운다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            menuService.changeRepresentative(MY_OWNER_ID, MY_MENU_ID, flag(true));
+
+            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
+        }
+
+        @Test
+        void 메뉴를_복사하면_그_가게_캐시를_지운다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+            given(menuRepository.save(any(MenuEntity.class))).willAnswer(invocation -> {
+                MenuEntity saved = invocation.getArgument(0);
+                setId(saved, 201L);
+                return saved;
+            });
+
+            menuService.copyMenu(MY_OWNER_ID, MY_MENU_ID);
+
+            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
+        }
+
+        // 실패한 요청은 메뉴가 안 바뀌었으니 캐시도 그대로 둠
+        @Test
+        void 다른_업주라_403이면_캐시를_지우지_않는다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            assertErrorCode(() -> menuService.changeSoldOut(OTHER_OWNER_ID, MY_MENU_ID, flag(true)),
+                    OwnerErrorCode.STORE_NOT_OWNER);
+            verify(menuBoardCacheEvictor, never()).evictAfterCommit(any());
+        }
+
+        @Test
+        void 없는_메뉴라_404면_캐시를_지우지_않는다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.empty());
+
+            assertErrorCode(() -> menuService.updateMenu(MY_OWNER_ID, MY_MENU_ID, request("x", "x", 1000, null)),
+                    OwnerErrorCode.MENU_NOT_FOUND);
+            verify(menuBoardCacheEvictor, never()).evictAfterCommit(any());
         }
     }
 

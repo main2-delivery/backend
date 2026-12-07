@@ -22,6 +22,7 @@ import com.main2.delivery.customer.repository.review.StoreRatingSummary;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
 import com.main2.delivery.customer.util.DistanceUtils;
+import com.main2.delivery.customer.repository.store.MenuBoardCacheRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -36,6 +37,7 @@ public class StoreService {
     private final ReviewRepository reviewRepository;
     private final MenuRepository menuRepository;
     private final UserAddressRepository addressRepository;
+    private final MenuBoardCacheRepository menuBoardCache;
 
     // [1] 배달 가능 가게 목록 (내 기본 주소 기준)
     @Transactional(readOnly = true)
@@ -134,14 +136,19 @@ public class StoreService {
         return new StoreDetailResponse(store, ratingAvg, reviewCount);
     }
 
-    // [3] 메뉴판
-    @Transactional(readOnly = true)
+    // [3] 메뉴판 (DUDU-63: Redis 캐시 먼저, 없으면 DB에서 읽고 캐시에 저장) # 승민한테 동의 받음. but , 문제 생기면 형진 책임임 신고하십셔
+    // @Transactional 을 붙이지 않음: 붙이면 캐시에 있어도 시작할 때 DB 커넥션을 먼저 잡아서 캐시 효과가 줄어듦
     public List<MenuResponse> findMenus(Long storeId) {
+        List<MenuResponse> cached = menuBoardCache.find(storeId);
+        if (cached != null) {
+            return cached;
+        }
         findStore(storeId);
         List<MenuResponse> result = new ArrayList<>();
         for (MenuEntity menu : menuRepository.findMenuBoard(storeId)) {
             result.add(new MenuResponse(menu));
         }
+        menuBoardCache.save(storeId, result);
         return result;
     }
 
