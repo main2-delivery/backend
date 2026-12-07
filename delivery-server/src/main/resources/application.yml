@@ -56,3 +56,4 @@ ddip:
     robot-speed-mps: 4.0         # 로봇 실제 속도 m/s (약 시속 14km)
     time-scale: 10               # 시연 배속. 10이면 1초에 40m 이동
     arrival-radius-m: 20         # 이 거리 안에 들어오면 도착으로 판정 (실제 GPS 오차 대비)
+    simulation-enabled: true     # 로봇 이동 시뮬레이터. 실제 로봇 GPS가 붙으면 false
