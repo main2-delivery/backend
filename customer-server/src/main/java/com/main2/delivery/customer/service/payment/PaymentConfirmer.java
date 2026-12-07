@@ -39,12 +39,12 @@ public class PaymentConfirmer {
                 .orElseThrow(()-> new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND));
         OrderEntity order = payment.getOrder();
 
-        // 검증2: 내 주문인지 (남의 결제면 없는 것처럼 404)
+        // 검증2단계: 내 주문인지 (남의 결제면 없는 것처럼 404)
         if(!order.getUser().getId().equals(userId)){
             throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_FOUND);
         }
 
-        // 검증4: 이미 결제된 결제/결제대기 가 아닌 주문(만료 등)은 승인 안함
+        // 검증4단계 : 이미 결제된 결제/결제대기 가 아닌 주문(만료 등)은 승인 안함
         PaymentStatus status = payment.getStatus();
         if(status == PaymentStatus.DONE || status == PaymentStatus.PARTIAL_CANCELED || status == PaymentStatus.CANCELED){
             throw new BusinessException(PaymentErrorCode.PAYMENT_ALREADY_DONE);
@@ -53,7 +53,7 @@ public class PaymentConfirmer {
             throw new BusinessException(PaymentErrorCode.PAYMENT_NOT_PAYABLE);
         }
 
-        // 검증3: 앱이 보낸 금액 == 서버가 고정해 둔 금액 (다르면 토스에 승인 요청 자체x)
+        // 검증3단계 : 앱이 보낸 금액 == 서버가 고정해 둔 금액 (다르면 토스에 승인 요청 자체x)
         if(req.getAmount() != payment.getAmount()){
             throw new BusinessException(PaymentErrorCode.PAYMENT_AMOUNT_MISMATCH);
         }
@@ -66,7 +66,8 @@ public class PaymentConfirmer {
             paymentRepository.resetForRetry(payment.getId(), UUID.randomUUID().toString(), PaymentStatus.FAILED, PaymentStatus.READY);
         }
 
-        // 검증5: READY -> CONFIRMING 조건부 변경. 동시에 온 2번째 요청은 0건
+        // 검증5단계 : READY -> CONFIRMING 조건부 변경. 동시에 온 2번째 요청은 0건
+        // UPDATE payment SET status = 'CONFIRMING' WHERE payment_id = ? AND status = 'READY'
         if(paymentRepository.markConfirming(payment.getId()) == 0){
             throw new BusinessException(PaymentErrorCode.PAYMENT_IN_PROGRESS);
         }
@@ -101,6 +102,7 @@ public class PaymentConfirmer {
         paymentRepository.releaseConfirming(paymentId);
     }
 
+    // 검증 11단계: 결제창을 띄운 사이 바뀐것 -> 돈 나가기 전에 막음
     // 주문 재검증: 주문 생성 때와 같은 기준 + 가격이 주문 시점 단가와 같은지
     private void revalidate(OrderEntity order){
         if(!"OPEN".equals(order.getStore().getStatus())){

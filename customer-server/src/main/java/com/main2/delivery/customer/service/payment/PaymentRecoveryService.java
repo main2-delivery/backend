@@ -35,13 +35,13 @@ public class PaymentRecoveryService {
         }
     }
 
-    // [2] CONFIRMING으로 오래 멈춘 결제 복구(서버가 승인 중에 죽은 경우 등): 토스에 물어보고 결정
+    // 검증9단계: [2] CONFIRMING으로 오래 멈춘 결제 복구(서버가 승인 중에 죽은 경우 등): 토스에 물어보고 결정
     public void recover(Long paymentId, String pgOrderId){
         TossConfirmResult result;
         try{
             result = tossPaymentsClient.getByOrderId(pgOrderId);
         }catch(TossPaymentException e){
-            if(e.getHttpStatus() == 404){
+            if(e.isPaymentNotFound()){
                 paymentRecoverer.markNotApproved(paymentId, e.getCode(), e.getRaw());
                 log.info("복구: 토스 승인 기록 없음 paymentId={} -> FAILED", paymentId);
             }else{

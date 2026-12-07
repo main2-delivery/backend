@@ -69,4 +69,23 @@ public class PaymentReconciliationRecorder {
         }
         return new RecordResult(created, ongoing, resolved);
     }
+
+    // 웹훅에서 불일치 1건만 기록 (다른 미해결 기록은 건드리지 않음: 해결 판단은 매일 대사가 함)
+    @Transactional 
+    public void recordOne(ReconciliationItem item, LocalDateTime now){
+        ReconciliationType type = ReconciliationType.valueOf(item.getType());
+        String key = PaymentReconciliationEntity.openKey(type, item.getPaymentId());
+        Optional<PaymentReconciliationEntity> existing = paymentReconciliationRepository.findByOpenKey(key);
+        if(existing.isPresent()){
+            existing.get().seenAgain(item.getDetail(), now);
+            return;
+        }
+        paymentReconciliationRepository.save(PaymentReconciliationEntity.builder()
+                .type(type)
+                .paymentId(item.getPaymentId())
+                .orderId(item.getOrderId())
+                .detail(item.getDetail())
+                .detectedAt(now)
+                .build());
+    }
 }
