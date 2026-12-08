@@ -10,11 +10,13 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.core.entity.DeliveryEntity;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.customer.dto.tracking.OrderStatusMessage;
 import com.main2.delivery.customer.dto.tracking.TrackingResponse;
 import com.main2.delivery.customer.exception.OrderErrorCode;
+import com.main2.delivery.customer.repository.delivery.DeliveryRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.SseEmitterRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
@@ -34,12 +36,14 @@ public class TrackingService {
     private final OrderRepository orderRepository;
     private final TrackingRedisRepository trackingRedisRepository;
     private final SseEmitterRepository sseEmitterRepository;
+    private final DeliveryRepository deliveryRepository;
 
-    // [1] 현재 추적 정보 (추적 화면 진입 시 한 번)
-    @Transactional (readOnly = true)
+    // [1] 현재 추적 정보 (추적 화면 진입 시 한 번). 배달·로봇은 배달 서버가 쓴 테이블을 읽기만
+    @Transactional(readOnly = true)
     public TrackingResponse getTracking(Long userId, Long orderId){
         OrderEntity order = findMyOrder(userId, orderId);
-        return new TrackingResponse(order, trackingRedisRepository.findEstimatedReadyAt(orderId));
+        DeliveryEntity delivery = deliveryRepository.findByOrderId(orderId).orElse(null);
+        return new TrackingResponse(order, trackingRedisRepository.findEstimatedReadyAt(orderId), delivery);
     }
 
     // [2] SSE 구독. 연결 직후 현재 상태를 한번 보내 재연결해도 화면이 일치하게
