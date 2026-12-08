@@ -1,5 +1,7 @@
 package com.main2.delivery.store.dto.ingredient;
 
+import java.util.Map;
+
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -21,7 +23,9 @@ public record IngredientCreateRequest(
 
     @NotNull(message = "안전 재고는 필수입니다")
     @PositiveOrZero(message = "안전 재고는 0이상입니다")
-    Long safetyStock
+    Long safetyStock,
+
+    Map<Long, Object> customValues
 ) {
     
 }
