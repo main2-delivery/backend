@@ -15,8 +15,10 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -39,6 +41,9 @@ import com.main2.delivery.customer.repository.review.ReviewRepository;
 import com.main2.delivery.customer.repository.store.MenuBoardCacheRepository;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
+import com.main2.delivery.customer.service.deliveryfee.DeliveryFeeQuote;
+import com.main2.delivery.customer.service.deliveryfee.DynamicDeliveryFeeService;
+import com.main2.delivery.customer.service.deliveryfee.SurgeLevel;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)
@@ -49,6 +54,7 @@ class StoreServiceTest {
     @Mock MenuRepository menuRepository;
     @Mock UserAddressRepository addressRepository;
     @Mock MenuBoardCacheRepository menuBoardCache;
+    @Mock DynamicDeliveryFeeService dynamicDeliveryFeeService;
     @InjectMocks StoreService storeService;
 
     // 내 기본 주소 (안양)
@@ -58,6 +64,16 @@ class StoreServiceTest {
     // 위도 1도 ≈ 111km 기준으로, 내 주소에서 북쪽으로 meters만큼 떨어진 위도
     private double latNorth(int meters) {
         return MY_LAT + meters / 111000.0;
+    }
+
+    // 동적 배달팁은 이 테스트의 관심사가 아니라 기본 배달팁 그대로 돌려줌 (DUDU-62)
+    @BeforeEach
+    void stubDeliveryFee() {
+        given(dynamicDeliveryFeeService.quote(any())).willAnswer(inv -> {
+            StoreEntity store = inv.getArgument(0);
+            return new DeliveryFeeQuote(store.getDeliveryFee(), store.getDeliveryFee(), 1.0, 0, 1, SurgeLevel.NORMAL);
+        });
+        given(dynamicDeliveryFeeService.quoteAll(any())).willReturn(Map.of());
     }
 
     // 1번 사용자의 기본 주소를 안양으로 설정

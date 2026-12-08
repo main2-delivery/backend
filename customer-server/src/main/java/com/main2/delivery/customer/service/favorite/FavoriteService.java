@@ -15,6 +15,8 @@ import com.main2.delivery.customer.repository.favorite.FavoriteStoreRepository;
 import com.main2.delivery.customer.repository.review.ReviewRepository;
 import com.main2.delivery.customer.repository.review.StoreRatingSummary;
 import com.main2.delivery.customer.repository.store.StoreRepository;
+import com.main2.delivery.customer.service.deliveryfee.DeliveryFeeQuote;
+import com.main2.delivery.customer.service.deliveryfee.DynamicDeliveryFeeService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -24,8 +26,9 @@ public class FavoriteService {
     private final FavoriteStoreRepository favoriteStoreRepository;
     private final StoreRepository storeRepository;
     private final ReviewRepository reviewRepository;
+    private final DynamicDeliveryFeeService dynamicDeliveryFeeService;   // DUDU-62
 
-    // [1] 내 찜 목록 (최신순). 별점·리뷰 수는 가게 목록과 같은 쿼리로 한 번에
+    // [1] 내 찜 목록 (최신순). 별점·리뷰 수·동적 배달팁은 가게 목록과 같은 방식으로 한 번에
     @Transactional(readOnly = true)
     public List<FavoriteStoreResponse> getFavorites(Long userId) {
         List<FavoriteStoreEntity> favorites = favoriteStoreRepository.findByUserIdOrderByCreatedAtDesc(userId);
@@ -35,8 +38,12 @@ public class FavoriteService {
         List<Long> storeIds = favorites.stream().map(f -> f.getStore().getId()).toList();
         Map<Long, StoreRatingSummary> ratings = reviewRepository.findRatingSummaries(storeIds).stream()
                 .collect(Collectors.toMap(StoreRatingSummary::getStoreId, summary -> summary));
+        // 찜한 가게들의 동적 배달팁을 한 번에 (DUDU-62)
+        Map<Long, DeliveryFeeQuote> quotes = dynamicDeliveryFeeService.quoteAll(
+                favorites.stream().map(FavoriteStoreEntity::getStore).toList());
         return favorites.stream()
-                .map(f -> new FavoriteStoreResponse(f, ratings.get(f.getStore().getId())))
+                .map(f -> new FavoriteStoreResponse(f, ratings.get(f.getStore().getId()),
+                        quotes.get(f.getStore().getId())))
                 .toList();
     }
 

@@ -33,6 +33,8 @@ import com.main2.delivery.customer.repository.payment.PaymentRepository;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
 import com.main2.delivery.customer.repository.user.UserRepository;
+import com.main2.delivery.customer.service.deliveryfee.DeliveryFeeQuote;
+import com.main2.delivery.customer.service.deliveryfee.DynamicDeliveryFeeService;
 import com.main2.delivery.customer.util.DistanceUtils;
 
 import lombok.RequiredArgsConstructor;
@@ -50,6 +52,7 @@ public class OrderCreator {
     private final CartRedisRepository cartRedisRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final PaymentRepository paymentRepository;
+    private final DynamicDeliveryFeeService dynamicDeliveryFeeService;
 
     @Transactional 
     public OrderEntity create(Long userId, OrderCreateRequest req){
@@ -95,13 +98,20 @@ public class OrderCreator {
             throw new BusinessException(OrderErrorCode.ORDER_MIN_AMOUNT_NOT_MET);
         }
 
+        // 검증1단계(배달팁): 지금 배달팁을 서버가 다시 계산하고, 주문서에서 본 금액과 다르면 알림 (DUDU-62)
+        DeliveryFeeQuote feeQuote = dynamicDeliveryFeeService.quote(store);
+        if (req.getExpectedDeliveryFee() != null && req.getExpectedDeliveryFee() != feeQuote.fee()) {
+            throw new BusinessException(OrderErrorCode.ORDER_DELIVERY_FEE_CHANGED,
+                    String.format("배달팁이 %,d원으로 바뀌었어요. 확인 후 다시 주문해주세요.", feeQuote.fee()));
+        }
+
         // 저장 (주소 좌표 메뉴명 단가는 주문 시점 값 복사)
         OrderEntity order = OrderEntity.builder()
                     .orderKey(req.getOrderKey())
                     .user(user)
                     .store(store)
                     .menuAmount(menuAmount)
-                    .deliveryFee(store.getDeliveryFee())
+                    .deliveryFee(feeQuote.fee())       // 동적 배달팁을 주문에 복사 저장 (이후 정책이 바뀌어도 고정)
                     .deliveryAddress(address.getAddress())
                     .deliveryAddressDetail(address.getAddressDetail())
                     .deliveryLat(address.getLat())

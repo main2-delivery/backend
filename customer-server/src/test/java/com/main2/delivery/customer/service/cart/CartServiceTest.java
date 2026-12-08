@@ -2,6 +2,7 @@ package com.main2.delivery.customer.service.cart;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.verify;
 
 import java.util.Optional;
 
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -31,6 +33,9 @@ import com.main2.delivery.customer.exception.CartErrorCode;
 import com.main2.delivery.customer.repository.cart.CartRedisRepository;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
+import com.main2.delivery.customer.service.deliveryfee.DeliveryFeeQuote;
+import com.main2.delivery.customer.service.deliveryfee.DynamicDeliveryFeeService;
+import com.main2.delivery.customer.service.deliveryfee.SurgeLevel;
 
 @ExtendWith(MockitoExtension.class)
 @MockitoSettings(strictness = Strictness.LENIENT)   // 테스트마다 안 쓰는 가짜 설정이 있어도 경고 안 냄
@@ -40,6 +45,14 @@ class CartServiceTest {
     @Mock MenuRepository menuRepository;
     @Mock StoreRepository storeRepository;
     @InjectMocks CartService cartService;
+    @Mock DynamicDeliveryFeeService dynamicDeliveryFeeService;
+
+    @BeforeEach
+    void stubDeliveryFee() {
+        // 동적 배달팁은 이 테스트의 관심사가 아니라 항상 기본 3,000원으로 고정
+        given(dynamicDeliveryFeeService.quote(any()))
+                .willReturn(new DeliveryFeeQuote(3000, 3000, 1.0, 0, 1, SurgeLevel.NORMAL));
+    }
 
     // 가짜 가게 + 메뉴 만들기
     private MenuEntity menu(Long menuId, Long storeId, boolean soldOut) {

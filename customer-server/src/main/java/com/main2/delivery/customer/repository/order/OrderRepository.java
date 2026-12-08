@@ -1,5 +1,7 @@
 package com.main2.delivery.customer.repository.order;
 
+import java.math.BigDecimal;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.data.domain.Page;
@@ -9,10 +11,11 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import com.main2.delivery.customer.repository.delivery.GeoPoint;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 
-import io.lettuce.core.dynamic.annotation.Param;
+import org.springframework.data.repository.query.Param;
 
 public interface OrderRepository extends JpaRepository<OrderEntity, Long>{
     // 같은 주문 키로 만든 주문 (있으면 중복 요청)
@@ -30,4 +33,19 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long>{
     @Query("UPDATE OrderEntity o SET o.status = :expired WHERE o.id = :id AND o.status = :pending")
     int expireIfPaymentPending(@Param ("id") Long id, @Param("pending") OrderStatus pending,
                                @Param("expired") OrderStatus expired);
+
+    // 동적 배달팁 수요: 사각형 안 가게의 '로봇을 기다리는' 주문들의 가게 위치 (DUDU-62)
+    // 로봇이 이미 배정된 주문(주문 상태는 COOKED 그대로)은 제외
+    @Query("""
+            select s.lat as lat, s.lng as lng
+            from OrderEntity o join o.store s
+            where o.status in :statuses
+              and s.lat between :minLat and :maxLat
+              and s.lng between :minLng and :maxLng
+              and not exists (
+                  select d.id from DeliveryEntity d where d.order = o and d.robot is not null)
+            """)
+    List<GeoPoint> findStorePointsWaitingRobot(@Param("statuses") List<OrderStatus> statuses,
+                                               @Param("minLat") BigDecimal minLat, @Param("maxLat") BigDecimal maxLat,
+                                               @Param("minLng") BigDecimal minLng, @Param("maxLng") BigDecimal maxLng);
 }

@@ -21,7 +21,8 @@ public enum OrderErrorCode implements ErrorCode {
     ORDER_KEY_CONFLICT(HttpStatus.CONFLICT, "이미 사용된 주문 키입니다."),
     ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "주문을 찾을 수 없습니다."),
     ORDER_NOT_CANCELABLE(HttpStatus.CONFLICT, "접수 대기 중인 주문만 취소할 수 있습니다."),
-    ORDER_CONCURRENT_UPDATE(HttpStatus.CONFLICT, "주문 상태가 방금 바뀌었습니다. 다시 확인해주세요.");
+    ORDER_CONCURRENT_UPDATE(HttpStatus.CONFLICT, "주문 상태가 방금 바뀌었습니다. 다시 확인해주세요."),
+    ORDER_DELIVERY_FEE_CHANGED(HttpStatus.CONFLICT, "배달팁이 바뀌었습니다. 확인 후 다시 주문해주세요.");
     
     private final HttpStatus status;
     private final String message;
