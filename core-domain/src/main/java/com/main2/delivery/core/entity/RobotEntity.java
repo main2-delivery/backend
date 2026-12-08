@@ -33,6 +33,12 @@ public class RobotEntity extends BaseTimeEntity{
     @Column(nullable = false, unique = true, length = 30)
     private String name;
 
+    // 보도 / 차도 (#109)
+    @Enumerated(EnumType.STRING)
+    @JdbcTypeCode(SqlTypes.VARCHAR)
+    @Column(nullable = false, length = 20)
+    private RobotType type = RobotType.SIDEWALK;
+
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.VARCHAR)
     @Column(nullable = false, length = 20)
