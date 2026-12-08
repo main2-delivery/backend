@@ -11,6 +11,8 @@ import org.springframework.stereotype.Service;
 import com.google.auth.oauth2.GoogleCredentials;
 import com.google.firebase.FirebaseApp;
 import com.google.firebase.FirebaseOptions;
+import com.google.firebase.messaging.AndroidConfig;
+import com.google.firebase.messaging.AndroidNotification;
 import com.google.firebase.messaging.FirebaseMessaging;
 import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
@@ -28,6 +30,9 @@ import lombok.extern.slf4j.Slf4j;
 @Service
 @RequiredArgsConstructor
 public class PushService {
+
+    // 앱(MainActivity)에서 만든 중요도 높은 알림 채널 이름과 같아야 함
+    private static final String ORDER_CHANNEL_ID = "ddip_order";
 
     private final UserDeviceRepository userDeviceRepository;
 
@@ -69,6 +74,14 @@ public class PushService {
                     .setToken(device.getFcmToken())
                     .setNotification(Notification.builder().setTitle(title).setBody(body).build())
                     .putData("orderId", String.valueOf(orderId))   // 앱에서 누르면 이 주문 추적 화면으로
+                    // 안드로이드: 높은 우선순위(잠금·절전 상태에서도 바로 전달) + 중요도 높은 채널(화면 위 팝업)
+                    .setAndroidConfig(AndroidConfig.builder()
+                            .setPriority(AndroidConfig.Priority.HIGH)
+                            .setNotification(AndroidNotification.builder()
+                                    .setChannelId(ORDER_CHANNEL_ID)
+                                    .setPriority(AndroidNotification.Priority.HIGH)
+                                    .build())
+                            .build())
                     .build();
             try {
                 messaging.send(message);
