@@ -1,12 +1,16 @@
 package com.main2.delivery.customer.service.store;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyDouble;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -22,12 +26,17 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
+import org.springframework.test.util.ReflectionTestUtils;
 
+import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.core.entity.MenuEntity;
 import com.main2.delivery.core.entity.StoreEntity;
 import com.main2.delivery.core.entity.UserAddressEntity;
+import com.main2.delivery.customer.dto.store.MenuResponse;
 import com.main2.delivery.customer.dto.store.StoreListResponse;
 import com.main2.delivery.customer.repository.address.UserAddressRepository;
 import com.main2.delivery.customer.repository.review.ReviewRepository;
+import com.main2.delivery.customer.repository.store.MenuBoardCacheRepository;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
 
@@ -39,6 +48,7 @@ class StoreServiceTest {
     @Mock ReviewRepository reviewRepository;
     @Mock MenuRepository menuRepository;
     @Mock UserAddressRepository addressRepository;
+    @Mock MenuBoardCacheRepository menuBoardCache;
     @InjectMocks StoreService storeService;
 
     // 내 기본 주소 (안양)
@@ -133,5 +143,56 @@ class StoreServiceTest {
         verify(storeRepository).findInBox(anyDouble(), maxLat.capture(), anyDouble(), anyDouble(), any());
         assertThat(maxLat.getValue()).isEqualTo(latNorth(3000));
         assertThat(result).isEmpty();
+    }
+
+    // ===== 메뉴판 캐시 (DUDU-63) =====
+
+    // 가짜 메뉴 한 개 (id는 DB가 정해 주는 값이라 테스트에서만 직접 넣음)
+    private MenuEntity menu(Long menuId, String name, int price) {
+        MenuEntity menu = MenuEntity.builder()
+                .menuName(name)
+                .description(name + " 설명")
+                .price(price)
+                .build();
+        ReflectionTestUtils.setField(menu, "id", menuId);
+        return menu;
+    }
+
+    @Test
+    @DisplayName("메뉴판: 캐시에 있으면 DB를 전혀 안 읽고 캐시 값을 그대로 돌려준다")
+    void menuBoardCacheHit() {
+        List<MenuResponse> cached = List.of(new MenuResponse(menu(1L, "후라이드", 23000)));
+        given(menuBoardCache.find(10L)).willReturn(cached);
+
+        List<MenuResponse> result = storeService.findMenus(10L);
+
+        assertThat(result).isSameAs(cached);
+        verifyNoInteractions(storeRepository, menuRepository);   // 가게 확인·메뉴 조회 둘 다 안 함
+        verify(menuBoardCache, never()).save(anyLong(), anyList());
+    }
+
+    @Test
+    @DisplayName("메뉴판: 캐시에 없으면 DB에서 읽고, 읽은 메뉴판을 캐시에 저장한다")
+    void menuBoardCacheMiss() {
+        given(menuBoardCache.find(10L)).willReturn(null);
+        given(storeRepository.findById(10L)).willReturn(Optional.of(mock(StoreEntity.class)));
+        given(menuRepository.findMenuBoard(10L))
+                .willReturn(List.of(menu(1L, "후라이드", 23000), menu(2L, "양념", 25000)));
+
+        List<MenuResponse> result = storeService.findMenus(10L);
+
+        assertThat(result).extracting(MenuResponse::getMenuId).containsExactly(1L, 2L);
+        verify(menuBoardCache).save(10L, result);   // DB에서 읽은 그 목록을 저장
+    }
+
+    @Test
+    @DisplayName("메뉴판: 캐시에 없고 가게도 없으면 404, 캐시에도 저장하지 않는다")
+    void menuBoardStoreNotFound() {
+        given(menuBoardCache.find(99L)).willReturn(null);
+        given(storeRepository.findById(99L)).willReturn(Optional.empty());
+
+        assertThatThrownBy(() -> storeService.findMenus(99L)).isInstanceOf(BusinessException.class);
+        verify(menuRepository, never()).findMenuBoard(anyLong());
+        verify(menuBoardCache, never()).save(anyLong(), anyList());
     }
 }

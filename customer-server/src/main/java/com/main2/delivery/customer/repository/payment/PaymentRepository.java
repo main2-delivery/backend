@@ -80,6 +80,11 @@ public interface PaymentRepository extends JpaRepository<PaymentEntity, Long> {
                                @Param("raw") String raw, @Param("confirming") PaymentStatus confirming,
                                @Param("failed") PaymentStatus failed);
 
+    // [10] 외부 취소 반영: 우리 잔액이 그대로일 때만 토스 잔액으로 맞춤 (동시에 온 웹훅·우리 환불과 겹치면 0건)
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("UPDATE PaymentEntity p SET p.balanceAmount = :tossBalance WHERE p.id = :id AND p.balanceAmount = :expected")
+    int syncBalanceIfUnchanged(@Param("id") Long id, @Param("expected") int expected, @Param("tossBalance") int tossBalance);
+
     // 승인 시작: READY → CONFIRMING (동시에 온 두 번째 요청은 0건 → 409)
     default int markConfirming(Long id) {
         return changeStatus(id, PaymentStatus.READY, PaymentStatus.CONFIRMING);

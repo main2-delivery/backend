@@ -45,8 +45,12 @@ application-local.yml
 ### 업로드한 이미지 (로컬 저장소) ###
 uploads/
 
-### 데이터 적재 묶음 (zip으로 따로 공유) ###
-db_import/
+### 데이터 적재 묶음 ###
+# CSV 데이터·DDL·백업은 zip으로 따로 공유하고, 적재 스크립트 3개만 GitHub로 같이 관리한다
+db_import/*
+!db_import/load_db.py
+!db_import/seed_demo.py
+!db_import/store_category.py
 
 ### Firebase 서비스 계정 키 (절대 올리지 않음) ###
 secrets/
