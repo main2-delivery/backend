@@ -18,6 +18,7 @@ import com.main2.delivery.customer.exception.OrderErrorCode;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.SseEmitterRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
+import com.main2.delivery.core.event.RobotLocation;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -84,7 +85,7 @@ public class TrackingService {
         Long orderId = location.orderId();
         for (SseEmitter emitter : sseEmitterRepository.findByOrderId(orderId)){
             try{
-                emitter.send(Ssemitter.event().name(ROBOT_EVNET_NAME).data(location));
+                emitter.send(SseEmitter.event().name(ROBOT_EVNET_NAME).data(location));
             } catch(IOException | IllegalStateException e) {
                 sseEmitterRepository.remove(orderId, emitter);
             }
