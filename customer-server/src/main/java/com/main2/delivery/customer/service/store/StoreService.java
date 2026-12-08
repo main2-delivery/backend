@@ -19,10 +19,12 @@ import com.main2.delivery.customer.dto.store.StoreListResponse;
 import com.main2.delivery.customer.repository.address.UserAddressRepository;
 import com.main2.delivery.customer.repository.review.ReviewRepository;
 import com.main2.delivery.customer.repository.review.StoreRatingSummary;
+import com.main2.delivery.customer.repository.store.MenuBoardCacheRepository;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
+import com.main2.delivery.customer.service.deliveryfee.DeliveryFeeQuote;
+import com.main2.delivery.customer.service.deliveryfee.DynamicDeliveryFeeService;
 import com.main2.delivery.customer.util.DistanceUtils;
-import com.main2.delivery.customer.repository.store.MenuBoardCacheRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -38,6 +40,7 @@ public class StoreService {
     private final MenuRepository menuRepository;
     private final UserAddressRepository addressRepository;
     private final MenuBoardCacheRepository menuBoardCache;
+    private final DynamicDeliveryFeeService dynamicDeliveryFeeService;   // DUDU-62
 
     // [1] 배달 가능 가게 목록 (내 기본 주소 기준)
     @Transactional(readOnly = true)
@@ -68,10 +71,12 @@ public class StoreService {
 
         // 2. 실제 거리를 계산해서 가게 배달 반경 안만 남김
         List<StoreListResponse> inRange = new ArrayList<>();
+        Map<Long, StoreEntity> storeById = new HashMap<>();   // 6번 동적 배달팁 계산용 (DUDU-62)
         for (StoreEntity store : candidates) {
             double distance = DistanceUtils.meters(myLat, myLng,
                     store.getLat().doubleValue(), store.getLng().doubleValue());
             if (distance <= store.getDeliveryRadiusM()) {
+                storeById.put(store.getId(), store);
                 inRange.add(new StoreListResponse(store, (int) Math.round(distance)));
             }
         }
@@ -97,8 +102,8 @@ public class StoreService {
             result.add(inRange.get(i));
         }
 
-        // 5. 이 페이지 가게들의 평점·리뷰 수를 한 번에 채움
         if (!result.isEmpty()) {
+            // 5. 이 페이지 가게들의 평점·리뷰 수를 한 번에 채움
             List<Long> storeIds = new ArrayList<>();
             for (StoreListResponse item : result) {
                 storeIds.add(item.getStoreId());
@@ -113,6 +118,16 @@ public class StoreService {
                     item.setRatingAvg(round1(summary.getRatingAvg()));
                     item.setReviewCount(summary.getReviewCount());
                 }
+            }
+
+            // 6. 이 페이지 가게들의 동적 배달팁을 한 번에 (가게 수와 상관없이 쿼리 2번, DUDU-62)
+            List<StoreEntity> pageStores = new ArrayList<>();
+            for (StoreListResponse item : result) {
+                pageStores.add(storeById.get(item.getStoreId()));
+            }
+            Map<Long, DeliveryFeeQuote> quotes = dynamicDeliveryFeeService.quoteAll(pageStores);
+            for (StoreListResponse item : result) {
+                item.applyDeliveryFee(quotes.get(item.getStoreId()));
             }
         }
         return result;
@@ -133,7 +148,8 @@ public class StoreService {
             ratingAvg = round1(summaries.get(0).getRatingAvg());
             reviewCount = summaries.get(0).getReviewCount();
         }
-        return new StoreDetailResponse(store, ratingAvg, reviewCount);
+        // 배달팁은 동적 배달팁 (DUDU-62)
+        return new StoreDetailResponse(store, ratingAvg, reviewCount, dynamicDeliveryFeeService.quote(store));
     }
 
     // [3] 메뉴판 (DUDU-63: Redis 캐시 먼저, 없으면 DB에서 읽고 캐시에 저장) # 승민한테 동의 받음. but , 문제 생기면 형진 책임임 신고하십셔
@@ -165,4 +181,4 @@ public class StoreService {
         }
         return Math.round(avg * 10) / 10.0;
     }
-}      
+}
