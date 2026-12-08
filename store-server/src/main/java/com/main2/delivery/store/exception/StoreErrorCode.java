@@ -25,7 +25,11 @@ public enum StoreErrorCode implements ErrorCode {
     CUSTOM_COLUMN_LIMIT_EXCEEDED(HttpStatus.CONFLICT, "항목은 최대 20개까지 추가할 수 있습니다."),
     CUSTOM_COLUMN_UNIT_NOT_ALLOWED(HttpStatus.BAD_REQUEST, "단위는 숫자 항목에만 지정할 수 있습니다."),
     // [목적] 정의는 저장했는데 ALTER(컬럼 추가)가 실패함 → 정의를 되돌리고 500
-    CUSTOM_COLUMN_CREATE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "항목을 추가하지 못했습니다. 잠시후 다시 시도해주세요.");
+    CUSTOM_COLUMN_CREATE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "항목을 추가하지 못했습니다. 잠시후 다시 시도해주세요."),
+    // [목적] 재료 등록, 수정 요청의 customValues에 이 매장에 없는 항목 번호가 있음 -> 400
+    CUSTOM_VALUE_UNKNOWN_COLUMN(HttpStatus.BAD_REQUEST, "없는 항목입니다."),
+    // [목적] 항목 타입에 맞지 않는 값 -> 400
+    CUSTOM_VALUE_INVALID(HttpStatus.BAD_REQUEST, "항목 값이 형식에 맞지 않습니다.");
 
     private final HttpStatus status;
     private final String message;

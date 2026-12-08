@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -86,13 +87,25 @@ public class IngredientRepository {
 
     // [목적] 재료 등록 후 DB가 만든 번호를 돌려줌
     // 이름이 겹치면 MySQL 1062 -> 스프링이 DuplicateKeyException 으로 바꿔 던짐 (서비스에서 409로)
-    public Long save(String name, String unit, Long stock, Long safetyStock){
+    public Long save(String name, String unit, Long stock, Long safetyStock, Map<String, Object> customValues){
+
+        StringBuilder columns = new StringBuilder("name, unit, stock, safety_stock");
+        StringBuilder marks = new StringBuilder("?, ?, ?, ?");
+        List<Object> params = new ArrayList<>(List.of(name, unit, stock, safetyStock));
+
+        for (Map.Entry<String, Object> entry : customValues.entrySet()){
+            columns.append(", `").append(entry.getKey()).append("`"); // 칸이름은 cf_번호
+            marks.append(", ?");
+            params.add(entry.getValue());
+        }
+
+
         String sql = "INSERT INTO " + TenantContext.table("ingredient")
-                    + " (name, unit, stock, safety_stock) VALUES (?, ?, ?, ?)";
-        
+                    + " (" + columns +  " ) VALUES (" + marks + ")";
+
         KeyHolder keyHolder = new GeneratedKeyHolder();
         jdbcClient.sql(sql)
-                    .params(name, unit, stock, safetyStock)
+                    .params(params)
                     .update(keyHolder, "ingredient_id");
         
         return keyHolder.getKey().longValue();
@@ -118,11 +131,21 @@ public class IngredientRepository {
     }
 
     // [목적] 이름 안전 재고 수정. 바뀐 행 수를 돌려줌 (0이면 없는 재료 또는 이미 삭제됨)
-    public int update(Long ingredientId, String name, Long safetyStock){
-        String sql = "UPDATE " + TenantContext.table("ingredient")
-                + " SET name = ?, safety_stock = ? WHERE ingredient_id = ? AND deleted_at IS NULL";
+    public int update(Long ingredientId, String name, Long safetyStock, Map<String ,Object> customValues){
         
-        return jdbcClient.sql(sql).params(name, safetyStock, ingredientId).update();
+        StringBuilder sets = new StringBuilder("name = ?, safety_stock = ?");
+        List<Object> params = new ArrayList<>(List.of(name, safetyStock));
+
+        for (Map.Entry<String, Object> entry: customValues.entrySet()){
+            sets.append(", `").append(entry.getKey()).append("` = ?");
+            params.add(entry.getValue());
+        }
+        params.add(ingredientId);
+
+        String sql = "UPDATE " + TenantContext.table("ingredient")
+                + " SET " + sets + " WHERE ingredient_id = ? AND deleted_at IS NULL";
+        
+        return jdbcClient.sql(sql).params(params).update();
     }
 
     // [목적] 삭제 표시. 행은 남기고 deleted_at만 채움 (이력, 레시피가 가리키는 재료 보존)
