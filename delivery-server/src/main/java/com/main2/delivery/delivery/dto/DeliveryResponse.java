@@ -3,8 +3,6 @@ package com.main2.delivery.delivery.dto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-import org.springframework.cglib.core.Local;
-
 import com.main2.delivery.core.entity.DeliveryEntity;
 import com.main2.delivery.core.entity.RobotEntity;
 
@@ -34,6 +32,7 @@ public class DeliveryResponse {
     private LocalDateTime assignedAt;
     private LocalDateTime startedAt;
     private LocalDateTime completedAt;
+    private Integer dispatchDistanceM;
 
     public static DeliveryResponse from(DeliveryEntity delivery) {
         RobotEntity robot = delivery.getRobot(); // 배차 전에는 null
@@ -53,6 +52,7 @@ public class DeliveryResponse {
                 .assignedAt(delivery.getAssignedAt())
                 .startedAt(delivery.getStartedAt())
                 .completedAt(delivery.getCompletedAt())
+                .dispatchDistanceM(delivery.getDispatchDistanceM())
                 .build();
     }
 }

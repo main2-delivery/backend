@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.util.GeoMath;
 import com.main2.delivery.core.entity.DeliveryEntity;
 import com.main2.delivery.core.entity.DeliveryStatus;
 import com.main2.delivery.core.entity.OrderEntity;
@@ -22,7 +23,6 @@ import com.main2.delivery.delivery.exception.DeliveryErrorCode;
 import com.main2.delivery.delivery.repository.DeliveryRepository;
 import com.main2.delivery.delivery.repository.OrderRepository;
 import com.main2.delivery.delivery.repository.RobotRepository;
-import com.querydsl.core.types.Order;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -75,8 +75,10 @@ public class DeliveryService {
         if(!robot.isIdle()){
             throw new BusinessException(DeliveryErrorCode.ROBOT_NOT_IDLE);
         }  
+        double distance = GeoMath.meters(robot.getLat(), robot.getLng(), 
+                delivery.getPickupLat(), delivery.getPickupLng());
         robot.startDelivery();
-        delivery.assign(robot, LocalDateTime.now());
+        delivery.assign(robot, LocalDateTime.now(), (int) Math.round(distance));
 
         publish(OrderEventType.DELIVERY_ASSIGNED, delivery);
         return DeliveryResponse.from(delivery);

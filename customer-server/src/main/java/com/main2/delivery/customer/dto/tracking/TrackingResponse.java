@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import com.main2.delivery.core.entity.DeliveryEntity;
 import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.event.RobotLocation;
 
 import lombok.Getter;
 
@@ -21,14 +22,14 @@ public class TrackingResponse {
     private final Integer remainingMinutes;         // #37
     private final String pin;                       // #104
 
-    // delivery는 조리 완료 전이면 null
-    public TrackingResponse(OrderEntity order, LocalDateTime estimatedReadyAt, DeliveryEntity delivery) {
+    // delivery는 조리 완료 전이면 null, liveRobot은 로봇이 아직 안 움직였으면 null
+    public TrackingResponse(OrderEntity order, LocalDateTime estimatedReadyAt, DeliveryEntity delivery, RobotLocation liveRobot) {
         this.orderId = order.getId();
         this.status = order.getStatus().name();
         this.store = new TrackingPoint(order.getStore().getLat(), order.getStore().getLng());
         this.destination = new TrackingPoint(order.getDeliveryLat(), order.getDeliveryLng());
         this.deliveryStatus = delivery == null ? null : delivery.getStatus().name();
-        this.robot = delivery == null ? null : TrackingRobot.from(delivery);
+        this.robot = delivery == null ? null : TrackingRobot.from(delivery, liveRobot);
         this.estimatedReadyAt = estimatedReadyAt;
         this.remainingMinutes = null;
         this.pin = null;
