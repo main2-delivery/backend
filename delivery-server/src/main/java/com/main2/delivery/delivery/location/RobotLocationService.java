@@ -99,10 +99,10 @@ public class RobotLocationService {
         double remainingMeters;
         if(toStore){
             // 가게까지 + 가게에서 고객 집까지
-            remainingMeters = GeoMath.meters(position.lat(), position.lng(), 
-                            delivery.getPickupLat().doubleValue(), delivery.getPickupLng().doubleValue()
-                    + GeoMath.meters(delivery.getPickupLat(), delivery.getDropoffLng(), 
-                            delivery.getDropoffLat(), delivery.getDropoffLng()));
+            remainingMeters = GeoMath.meters(position.lat(), position.lng(),
+                            delivery.getPickupLat().doubleValue(), delivery.getPickupLng().doubleValue())
+                    + GeoMath.meters(delivery.getPickupLat(), delivery.getPickupLng(),
+                            delivery.getDropoffLat(), delivery.getDropoffLng());
         } else {
             remainingMeters = GeoMath.meters(position.lat(), position.lng(), 
                     delivery.getDropoffLat().doubleValue(), delivery.getDropoffLng().doubleValue());
