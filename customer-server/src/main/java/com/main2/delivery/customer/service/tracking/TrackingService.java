@@ -28,6 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 public class TrackingService {
     private static final long TIMEOUT_MS = 30 * 60 * 1000L; // 연결 유지 30분 (끊기면 앱이 다시 구독)
     private static final String EVENT_NAME = "order-status";
+    private static final String ROBOT_EVNET_NAME = "robot-location";
     // 더 이상 바뀌지 않는 상태 -> 보내고 연결 정리
     private static final Set<OrderStatus> FINISHED = EnumSet.of(OrderStatus.DELIVERED, OrderStatus.REJECTED, OrderStatus.CANCELED);
     
@@ -75,6 +76,18 @@ public class TrackingService {
         if(FINISHED.contains(OrderStatus.valueOf(message.getStatus()))){
             sseEmitterRepository.findByOrderId(orderId).forEach(SseEmitter::complete);
             sseEmitterRepository.removeAll(orderId);
+        }
+    }
+
+    // [5] 로봇 위치 (배달 서버 -> Redis Pub/Sub, #37 ) 1초마다 오므로 보내기만 하고, 끊긴 연결만
+    public void pushRobotLocation(RobotLocation location){
+        Long orderId = location.orderId();
+        for (SseEmitter emitter : sseEmitterRepository.findByOrderId(orderId)){
+            try{
+                emitter.send(Ssemitter.event().name(ROBOT_EVNET_NAME).data(location));
+            } catch(IOException | IllegalStateException e) {
+                sseEmitterRepository.remove(orderId, emitter);
+            }
         }
     }
 
