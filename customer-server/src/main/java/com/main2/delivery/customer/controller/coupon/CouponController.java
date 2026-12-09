@@ -1,0 +1,30 @@
+package com.main2.delivery.customer.controller.coupon;
+
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import com.main2.delivery.common.response.ApiResponse;
+import com.main2.delivery.common.security.LoginUser;
+import com.main2.delivery.customer.dto.coupon.CouponIssueResponse;
+import com.main2.delivery.customer.service.coupon.CouponIssueService;
+
+import lombok.RequiredArgsConstructor;
+
+@RestController
+@RequestMapping("/api/customer/coupon-events")
+@RequiredArgsConstructor
+public class CouponController {
+
+    private final CouponIssueService couponIssueService;
+
+    // 선착순 쿠폰 받기 → 200 / 409(이미 받음) / 410(소진)
+    @PostMapping("/{eventId}/issue")
+    public ApiResponse<CouponIssueResponse> issue(
+            @AuthenticationPrincipal LoginUser loginUser,
+            @PathVariable Long eventId) {
+        return ApiResponse.ok(couponIssueService.issue(loginUser.id(), eventId));
+    }
+}
