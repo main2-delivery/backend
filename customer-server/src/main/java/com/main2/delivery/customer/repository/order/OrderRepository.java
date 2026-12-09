@@ -34,6 +34,10 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long>{
     int expireIfPaymentPending(@Param ("id") Long id, @Param("pending") OrderStatus pending,
                                @Param("expired") OrderStatus expired);
 
+    // 주문 → 가게 번호만 (도착 예측 보정용, DUDU-41)
+    @Query("SELECT o.store.id FROM OrderEntity o WHERE o.id = :orderId")
+    Optional<Long> findStoreIdById(@Param("orderId") Long orderId);
+
     // 동적 배달팁 수요: 사각형 안 가게의 '로봇을 기다리는' 주문들의 가게 위치 (DUDU-62)
     // 로봇이 이미 배정된 주문(주문 상태는 COOKED 그대로)은 제외
     @Query("""
