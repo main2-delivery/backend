@@ -9,6 +9,7 @@ import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.entity.PaymentStatus;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.payment.PaymentRepository;
+import com.main2.delivery.customer.service.coupon.CouponRestorer;
 
 import lombok.RequiredArgsConstructor;
 
@@ -20,6 +21,7 @@ public class PaymentExpirer {
 
     private final PaymentRepository paymentRepository;
     private final OrderRepository orderRepository;
+    private final CouponRestorer couponRestorer;
 
     // 결제를 먼저 조건부로 만료 -> 성공했을 때만 주문도 만료 그 사이 승인이 시작됐으면 아무것도 안함
     @Transactional 
@@ -28,6 +30,7 @@ public class PaymentExpirer {
             return false;
         }
         orderRepository.expireIfPaymentPending(orderId, OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_EXPIRED);
+        couponRestorer.restore(orderId);
         return true;
     }
 }

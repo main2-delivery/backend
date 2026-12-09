@@ -1,5 +1,6 @@
 package com.main2.delivery.customer.service.tracking;
 
+import com.main2.delivery.customer.service.coupon.CouponRestorer;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Map;
@@ -29,6 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @RequiredArgsConstructor
 public class OrderEventHandler {
+
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final TrackingRedisRepository trackingRedisRepository;
@@ -37,6 +39,7 @@ public class OrderEventHandler {
     private final PushService pushService;
     private final PaymentRefundService paymentRefundService;
     private final OrderRepository orderRepository;
+    private final CouponRestorer couponRestorer;
 
     public void handle(OrderEvent event) {
         checkEvent(event);
@@ -54,6 +57,7 @@ public class OrderEventHandler {
                     // 업주 거절: 추적 화면 전달 + 전액 환불 (거절은 접수 전에만 가능)
             case ORDER_REJECTED -> {
                 handleStatusChanged(event);
+                couponRestorer.restore(event.orderId());
                 String reason = stringValue(event.payload(), "reason");
                 paymentRefundService.refundAll(event.orderId(), "업주 거절" + (reason == null ? "" : ": " + reason));
             }

@@ -44,8 +44,14 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
     @Column(name = "delivery_fee", nullable = false)
     private int deliveryFee;
 
+    @Column(name = "coupon_id")
+    private Long couponId;          // 쓴 쿠폰 (없으면 null, DUDU-41)
+
+    @Column(name = "discount_amount", nullable = false)
+    private int discountAmount;     // 쿠폰 할인액 (주문 시점 복사, 플랫폼 부담)
+
     @Column(name = "total_price", nullable = false)
-    private int totalPrice;         // 메뉴 합계 + 배달비
+    private int totalPrice;         // 메뉴 합계 + 배달비 - 쿠폰 할인
 
     @Column(name = "delivery_address", nullable = false, length = 255)
     private String deliveryAddress; // 주문 시점 복사
@@ -96,7 +102,7 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
     private LocalDateTime canceledAt;
 
     // 생성은 빌더로만 (OrderEntity.builder()...build()). status 는 PENDING 으로 시작. 금액(menuAmount·deliveryFee·totalPrice)은 주문 후 변경 불가라 Setter 없음
-    @Builder
+    @Builder 
     private OrderEntity(
             String orderKey,
             UserEntity user,
@@ -108,7 +114,9 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
             BigDecimal deliveryLat,
             BigDecimal deliveryLng,
             String requestNote,
-            String paymentMethod
+            String paymentMethod,
+            Long couponId,
+            int discountAmount
     ) {
         this.orderKey = orderKey;
         this.user = user;
@@ -121,6 +129,8 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
         this.deliveryLng = deliveryLng;
         this.requestNote = requestNote;
         this.paymentMethod = paymentMethod;
-        this.totalPrice = menuAmount + deliveryFee;   // 합계는 서버에서 계산
+        this.couponId = couponId;
+        this.discountAmount = discountAmount;
+        this.totalPrice = menuAmount + deliveryFee - discountAmount;   // 합계는 서버에서 계산
     }
 }
