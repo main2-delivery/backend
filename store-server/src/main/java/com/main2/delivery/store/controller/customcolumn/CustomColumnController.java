@@ -3,7 +3,9 @@ package com.main2.delivery.store.controller.customcolumn;
 import java.util.List;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,5 +41,11 @@ public class CustomColumnController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<CustomColumnResponse> create(@Valid @RequestBody CustomColumnCreateRequest request){
         return ApiResponse.ok(customColumnService.create(request));
+    }
+
+    @DeleteMapping("/{customColumnId}")
+    public ApiResponse<Void> delete(@PathVariable Long customColumnId){
+        customColumnService.delete(customColumnId);
+        return ApiResponse.ok();
     }
 }

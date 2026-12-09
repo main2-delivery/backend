@@ -93,7 +93,7 @@ public final class CustomValueConverter {
             throw invalid(column, "소수점 아래 " + NUMBER_MAX_FRACTION + "자리까지만 입력할 수 있습니다.");
         }
         if (integer > NUMBER_MAX_INTEGER){
-            throw invalid(column, "정수 부분은 " + NUMBER_MAX_INTEGER + "자리까지만 입력할 수 있습니다.");
+            throw invalid(column, "정수 " + NUMBER_MAX_INTEGER + "자리까지만 입력할 수 있습니다.");
         }
         return number;
     }

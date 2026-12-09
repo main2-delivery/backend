@@ -69,4 +69,25 @@ public class CustomColumnService {
         
         return CustomColumnResponse.from(new CustomColumnRow(id, label, req.type(), req.unit()));
     }
+
+    public void delete(Long customColumnId){
+        CustomColumnRow column = customColumnRepository.findById(customColumnId).orElseThrow(() -> new BusinessException(StoreErrorCode.CUSTOM_COLUMN_NOT_FOUND));
+        if (customColumnRepository.deleteById(customColumnId) == 0){
+            throw new BusinessException(StoreErrorCode.CUSTOM_COLUMN_NOT_FOUND);
+        }
+
+        String columnName = CustomColumnRow.columnName(customColumnId);
+        try{
+            customColumnRepository.dropColumn(columnName);
+        } catch (DataAccessException e){
+            // ALTER 는 롤백이 안 되므로, 읽어 둔 정의를 같은 번호로 다시 넣고 500
+            log.error("커스텀 항목 컬럼 삭제 실패, 정의를 되살림 column={}", columnName, e);
+            try{
+                customColumnRepository.restore(column);
+            } catch (DataAccessException restoreError){
+                log.error("커스텀 항목 정의 복구 실패 id={}", customColumnId, restoreError);
+            }
+            throw new BusinessException(StoreErrorCode.CUSTOM_COLUMN_DELETE_FAILED);
+        }
+    }
 }

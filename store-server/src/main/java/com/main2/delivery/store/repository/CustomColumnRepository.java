@@ -1,6 +1,7 @@
 package com.main2.delivery.store.repository;
 
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.support.GeneratedKeyHolder;
@@ -25,6 +26,20 @@ public class CustomColumnRepository {
         return jdbcClient.sql(sql).query(CustomColumnRow.class).list();
     }
 
+    public Optional<CustomColumnRow> findById(Long customColumnId){
+        String sql = "SELECT custom_column_id, label, type, unit FROM "
+                    + TenantContext.table("custom_column")
+                    + " WHERE custom_column_id = ?";
+
+        return jdbcClient.sql(sql).param(customColumnId).query(CustomColumnRow.class).optional();
+    }
+
+    public void restore(CustomColumnRow column){
+        String sql = "INSERT INTO " + TenantContext.table("custom_column")
+                    + " (custom_column_id, label, type, unit) VALUES (?, ?, ?, ?)";
+        jdbcClient.sql(sql).params(column.customColumnId(), column.label(), column.type().name(), column.unit() == null ? null : column.unit().name()).update();
+    }
+
     public long count(){
         String sql = "SELECT COUNT(*) FROM " 
                     + TenantContext.table("custom_column");
@@ -43,10 +58,10 @@ public class CustomColumnRepository {
         return keyHolder.getKey().longValue();
     }
 
-    public void deleteById(Long customColumnId){
+    public int deleteById(Long customColumnId){
         String sql = "DELETE FROM " + TenantContext.table("custom_column")
                     + " WHERE custom_column_id = ?";
-        jdbcClient.sql(sql).param(customColumnId).update();
+        return jdbcClient.sql(sql).param(customColumnId).update();
     }
 
     // ingredient 표에 실제 컬럼 추가. 컬럼 이름은 cf_숫자, 타입은 enum 의 고정 문자열만 들어감
@@ -56,4 +71,12 @@ public class CustomColumnRepository {
 
         jdbcClient.sql(sql).update();
     }
+
+    public void dropColumn(String columnName){
+        String sql = "ALTER TABLE " + TenantContext.table("ingredient")
+                    + " DROP COLUMN `" + columnName + "`";
+
+        jdbcClient.sql(sql).update();
+    }
+
 }
