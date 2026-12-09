@@ -17,6 +17,7 @@ public class OrderDetailResponse {
     private final List<OrderItemResponse> items;
     private final int menuAmount;
     private final int deliveryFee;
+    private final int discountAmount;         // 쿠폰 할인
     private final int totalAmount;
     private final String deliveryAddress;
     private final String deliveryAddressDetail;
@@ -38,6 +39,7 @@ public class OrderDetailResponse {
         this.items = items.stream().map(OrderItemResponse::new).toList();
         this.menuAmount = order.getMenuAmount();
         this.deliveryFee = order.getDeliveryFee();
+        this.discountAmount = order.getDiscountAmount();
         this.totalAmount = order.getTotalPrice();
         this.deliveryAddress = order.getDeliveryAddress();
         this.deliveryAddressDetail = order.getDeliveryAddressDetail();

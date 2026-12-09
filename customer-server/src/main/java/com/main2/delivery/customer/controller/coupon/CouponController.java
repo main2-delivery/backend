@@ -1,6 +1,9 @@
 package com.main2.delivery.customer.controller.coupon;
 
+import java.util.List;
+
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -8,8 +11,10 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
+import com.main2.delivery.customer.dto.coupon.CouponEventResponse;
 import com.main2.delivery.customer.dto.coupon.CouponIssueResponse;
 import com.main2.delivery.customer.service.coupon.CouponIssueService;
+import com.main2.delivery.customer.service.coupon.CouponQueryService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -19,6 +24,7 @@ import lombok.RequiredArgsConstructor;
 public class CouponController {
 
     private final CouponIssueService couponIssueService;
+    private final CouponQueryService couponQueryService;
 
     // 선착순 쿠폰 받기 → 200 / 409(이미 받음) / 410(소진)
     @PostMapping("/{eventId}/issue")
@@ -26,5 +32,11 @@ public class CouponController {
             @AuthenticationPrincipal LoginUser loginUser,
             @PathVariable Long eventId) {
         return ApiResponse.ok(couponIssueService.issue(loginUser.id(), eventId));
+    }
+
+    // 진행 중인 선착순 이벤트 (홈 배너)
+    @GetMapping
+    public ApiResponse<List<CouponEventResponse>> openEvents(@AuthenticationPrincipal LoginUser loginUser) {
+        return ApiResponse.ok(couponQueryService.openEvents(loginUser.id()));
     }
 }

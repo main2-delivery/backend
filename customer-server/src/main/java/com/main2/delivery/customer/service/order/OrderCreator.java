@@ -1,6 +1,7 @@
 package com.main2.delivery.customer.service.order;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
@@ -14,6 +15,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.core.entity.CouponStatus;
 import com.main2.delivery.core.entity.MenuEntity;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
@@ -21,12 +23,14 @@ import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.entity.PaymentEntity;
 import com.main2.delivery.core.entity.StoreEntity;
 import com.main2.delivery.core.entity.UserAddressEntity;
+import com.main2.delivery.core.entity.UserCouponEntity;
 import com.main2.delivery.core.entity.UserEntity;
 import com.main2.delivery.customer.dto.order.OrderCreateRequest;
-import com.main2.delivery.core.event.OrderEvent;
+import com.main2.delivery.customer.exception.CouponErrorCode;
 import com.main2.delivery.customer.exception.OrderErrorCode;
 import com.main2.delivery.customer.repository.address.UserAddressRepository;
 import com.main2.delivery.customer.repository.cart.CartRedisRepository;
+import com.main2.delivery.customer.repository.coupon.UserCouponRepository;
 import com.main2.delivery.customer.repository.order.OrderItemRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.payment.PaymentRepository;
@@ -53,6 +57,7 @@ public class OrderCreator {
     private final ApplicationEventPublisher eventPublisher;
     private final PaymentRepository paymentRepository;
     private final DynamicDeliveryFeeService dynamicDeliveryFeeService;
+    private final UserCouponRepository userCouponRepository;
 
     @Transactional 
     public OrderEntity create(Long userId, OrderCreateRequest req){
@@ -98,6 +103,22 @@ public class OrderCreator {
             throw new BusinessException(OrderErrorCode.ORDER_MIN_AMOUNT_NOT_MET);
         }
 
+        // 쿠폰 검증 (DUDU-41): 내 쿠폰 + 사용 가능 + 최소 주문금액. 할인은 메뉴 금액을 넘지 않음
+        LocalDateTime now = LocalDateTime.now();
+        Long couponId = req.getCouponId();
+        int discountAmount = 0;
+        if (couponId != null) {
+            UserCouponEntity coupon = userCouponRepository.findMine(couponId, userId)
+                    .orElseThrow(() -> new BusinessException(CouponErrorCode.COUPON_NOT_FOUND));
+            if (!coupon.isUsable(now)) {
+                throw new BusinessException(CouponErrorCode.COUPON_NOT_USABLE);
+            }
+            if (menuAmount < coupon.getEvent().getMinOrderAmount()) {
+                throw new BusinessException(CouponErrorCode.COUPON_MIN_ORDER_NOT_MET);
+            }
+            discountAmount = Math.min(coupon.getEvent().getDiscountAmount(), menuAmount);
+        }
+
         // 검증1단계(배달팁): 지금 배달팁을 서버가 다시 계산하고, 주문서에서 본 금액과 다르면 알림 (DUDU-62)
         DeliveryFeeQuote feeQuote = dynamicDeliveryFeeService.quote(store);
         if (req.getExpectedDeliveryFee() != null && req.getExpectedDeliveryFee() != feeQuote.fee()) {
@@ -118,10 +139,18 @@ public class OrderCreator {
                     .deliveryLng(address.getLng())
                     .requestNote(req.getRequestNote())
                     .paymentMethod(req.getPaymentMethod())
+                    .couponId(couponId)
+                    .discountAmount(discountAmount)
                     .build();
         // 결제 승인 전까지는 결제대기 (업주·고객 내역에 안 보임, 업주 알림도 안 감)
         order.setStatus(OrderStatus.PAYMENT_PENDING);
         orderRepository.save(order);
+
+        // 쿠폰 사용 확정: 조건부 UPDATE (그 사이 다른 주문이 먼저 썼으면 0건 → 주문 전체 롤백)
+        if (couponId != null && userCouponRepository.use(
+                couponId, userId, order.getId(), now, CouponStatus.ISSUED, CouponStatus.USED) == 0) {
+            throw new BusinessException(CouponErrorCode.COUPON_NOT_USABLE);
+        }
 
         for(int i = 0; i < menus.size(); i++){
             MenuEntity menu = menus.get(i);
