@@ -29,7 +29,11 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 재료 등록, 수정 요청의 customValues에 이 매장에 없는 항목 번호가 있음 -> 400
     CUSTOM_VALUE_UNKNOWN_COLUMN(HttpStatus.BAD_REQUEST, "없는 항목입니다."),
     // [목적] 항목 타입에 맞지 않는 값 -> 400
-    CUSTOM_VALUE_INVALID(HttpStatus.BAD_REQUEST, "항목 값이 형식에 맞지 않습니다.");
+    CUSTOM_VALUE_INVALID(HttpStatus.BAD_REQUEST, "항목 값이 형식에 맞지 않습니다."),
+    // [목적] 없는 항목 번호를 삭제하려 함 (이미 삭제했거나 다른 매장 번호) → 404
+    CUSTOM_COLUMN_NOT_FOUND(HttpStatus.NOT_FOUND, "항목을 찾을 수 없습니다."),
+    // [목적] 정의는 지웠는데 DROP(컬럼 삭제)이 실패함 → 정의를 다시 넣고 500
+    CUSTOM_COLUMN_DELETE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "항목을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;
