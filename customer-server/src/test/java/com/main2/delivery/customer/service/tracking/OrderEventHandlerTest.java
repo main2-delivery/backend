@@ -29,6 +29,8 @@ import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.customer.dto.tracking.OrderStatusMessage;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
+import com.main2.delivery.customer.service.coupon.CouponRestorer;
+import com.main2.delivery.customer.service.eta.EtaCorrectionService;
 import com.main2.delivery.customer.service.payment.PaymentRefundService;
 
 @ExtendWith(MockitoExtension.class)
@@ -39,6 +41,8 @@ class OrderEventHandlerTest {
     @InjectMocks OrderEventHandler orderEventHandler;
     @Mock PaymentRefundService paymentRefundService;
     @Mock OrderRepository orderRepository;
+    @Mock CouponRestorer couponRestorer;
+    @Mock EtaCorrectionService etaCorrectionService;
 
     @Test
     @DisplayName("접수 이벤트면 예상 완료 시각(서울 시각)을 저장하고 앱에 보낸다")

@@ -15,6 +15,7 @@ public class OrderCreateResponse {
     private int menuAmount;
     private int deliveryFee;
     private int totalAmount;
+    private int discountAmount;
 
     // 토스 결제창에 넘길 값 (결제가 생기기 전 예전 주문은 null)
     private String pgOrderId;   // 토스 orderId
@@ -26,6 +27,7 @@ public class OrderCreateResponse {
         this.status = order.getStatus().name();
         this.menuAmount = order.getMenuAmount();
         this.deliveryFee = order.getDeliveryFee();
+        this.discountAmount = order.getDiscountAmount();
         this.totalAmount = order.getTotalPrice();
         if(payment != null){
             this.pgOrderId = payment.getPgOrderId();

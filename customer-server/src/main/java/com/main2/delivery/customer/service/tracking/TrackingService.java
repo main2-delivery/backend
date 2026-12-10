@@ -22,6 +22,7 @@ import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.RobotLocationCache;
 import com.main2.delivery.customer.repository.tracking.SseEmitterRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
+import com.main2.delivery.customer.service.eta.EtaCorrectionService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -41,6 +42,7 @@ public class TrackingService {
     private final SseEmitterRepository sseEmitterRepository;
     private final DeliveryRepository deliveryRepository;
     private final RobotLocationCache robotLocationCache;
+    private final EtaCorrectionService etaCorrectionService;
 
     // [1] 현재 추적 정보 (추적 화면 진입 시 + 앱이 3초마다). 배달·로봇은 배달 서버가 쓴 테이블을 읽기만
     // 로봇 위치는 DB가 아니라 Redis로 받아 둔 실시간 위치 우선 (#37)
@@ -91,6 +93,7 @@ public class TrackingService {
 
     // [5] 로봇 위치 (배달 서버 -> Redis Pub/Sub, #37). 1초마다 오므로 보관 + 보내기만 하고, 끊긴 연결만 정리
     public void pushRobotLocation(RobotLocation location){
+        location = etaCorrectionService.apply(location);    // 남은 시간 x 가게 보정값
         robotLocationCache.save(location);   // GET /tracking(앱 3초 폴링)용
         Long orderId = location.orderId();
         for (SseEmitter emitter : sseEmitterRepository.findByOrderId(orderId)){

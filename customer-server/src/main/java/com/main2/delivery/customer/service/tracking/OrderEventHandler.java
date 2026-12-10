@@ -1,5 +1,8 @@
 package com.main2.delivery.customer.service.tracking;
 
+import com.main2.delivery.customer.service.coupon.CouponRestorer;
+import com.main2.delivery.customer.service.eta.EtaCorrectionService;
+
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Map;
@@ -29,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 @Component
 @RequiredArgsConstructor
 public class OrderEventHandler {
+
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     private final TrackingRedisRepository trackingRedisRepository;
@@ -37,6 +41,8 @@ public class OrderEventHandler {
     private final PushService pushService;
     private final PaymentRefundService paymentRefundService;
     private final OrderRepository orderRepository;
+    private final CouponRestorer couponRestorer;
+    private final EtaCorrectionService etaCorrectionService;
 
     public void handle(OrderEvent event) {
         checkEvent(event);
@@ -51,11 +57,21 @@ public class OrderEventHandler {
             // 고객 서버가 보내는 이벤트라 받을 일이 없음
             case ORDER_CREATED, ORDER_CANCELED ->
                     log.warn("고객 서버가 처리하지 않는 이벤트 type={}", event.eventType());
-                    // 업주 거절: 추적 화면 전달 + 전액 환불 (거절은 접수 전에만 가능)
+            // 업주 거절: 추적 화면 전달 + 전액 환불 (거절은 접수 전에만 가능)
             case ORDER_REJECTED -> {
                 handleStatusChanged(event);
+                couponRestorer.restore(event.orderId());
                 String reason = stringValue(event.payload(), "reason");
                 paymentRefundService.refundAll(event.orderId(), "업주 거절" + (reason == null ? "" : ": " + reason));
+            }
+            // 배달 완료: 추적 화면 전달 + 이 가게 도착 예측 보정값 학습 (DUDU-41)
+            case DELIVERY_COMPLETED -> {
+                handleStatusChanged(event);
+                try {
+                    etaCorrectionService.onDelivered(event.orderId());
+                } catch (RuntimeException e) {
+                    log.warn("도착 예측 보정 실패 orderId={} : {}", event.orderId(), e.getMessage());   // 보정 실패가 완료 처리를 막지 않게
+                }
             }
             // 업주·배달 서버의 상태 변경(접수·거절·조리 완료 …): 상태 값을 그대로 추적 화면에 전달
             // 새 종류가 생겨도 status만 맞으면 그대로 동작
