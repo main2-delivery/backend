@@ -14,7 +14,7 @@ public class RobotSpeed {
     private final double timeScale;
 
     public RobotSpeed(@Value("${ddip.delivery.speed.sidewalk-mps}") double sidewalkMps,
-            @Value("${ddip.delivery.speed.raod-mps}") double roadMps,
+            @Value("${ddip.delivery.speed.road-mps}") double roadMps,
             @Value("${ddip.delivery.time-scale}") double timeScale) {
         this.sidewalkMps = sidewalkMps;
         this.roadMps = roadMps;
