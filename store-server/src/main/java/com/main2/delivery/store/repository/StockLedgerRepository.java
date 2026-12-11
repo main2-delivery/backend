@@ -19,7 +19,8 @@ public class StockLedgerRepository {
                 + " (ingredient_id, type, delta, stock_after, reason, inbound_id, order_id)"
                 + " VALUES (?, ?, ?, ?, ?, ?, ?)";
 
-        jdbcClient.sql(sql).params(entry.ingredientId(), entry.type().name(), entry.delta(), entry.stockAfter(), entry.reason() == null ? null : entry.reason().name(),
+        jdbcClient.sql(sql).params(entry.ingredientId(), entry.type().name(), entry.delta(), entry.stockAfter(), 
+        entry.reason() == null ? null : entry.reason().name(),
         entry.inboundId(), entry.orderId()).update();
     }
 
