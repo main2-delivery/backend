@@ -1,21 +1,28 @@
 package com.main2.delivery.store.controller.ledger;
 
+import java.time.LocalDate;
 import java.util.List;
 
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.store.dto.ledger.AdjustReasonResponse;
 import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
+import com.main2.delivery.store.dto.ledger.LedgerPageResponse;
+import com.main2.delivery.store.service.ledger.LedgerType;
 import com.main2.delivery.store.service.ledger.StockLedgerService;
 
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -35,4 +42,18 @@ public class StockLedgerController {
     public ApiResponse<List<AdjustReasonResponse>> adjustReasons(){
         return ApiResponse.ok(stockLedgerService.getAdjustReasons());
     }
+
+    @GetMapping("/ledger")
+    public ApiResponse<LedgerPageResponse> ledger(
+            @RequestParam(required = false) Long ingredientId,
+            @RequestParam(required = false) LedgerType type,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
+            @RequestParam(required = false) Long before,
+            @RequestParam(defaultValue = "20")
+            @Min(value = 1, message = "size 는 1 이상입니다.")
+            @Max(value = 100, message = "size 는 100 이하입니다.") int size){
+        return ApiResponse.ok(stockLedgerService.getLedger(ingredientId, type, from, to, before, size));
+    }
+
 }
