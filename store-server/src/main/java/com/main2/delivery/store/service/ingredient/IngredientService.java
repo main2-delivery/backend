@@ -5,6 +5,7 @@ import java.util.Map;
 
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.store.dto.ingredient.IngredientCreateRequest;
@@ -14,6 +15,8 @@ import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.CustomColumnRepository;
 import com.main2.delivery.store.repository.CustomColumnRow;
 import com.main2.delivery.store.repository.IngredientRepository;
+import com.main2.delivery.store.repository.StockLedgerEntry;
+import com.main2.delivery.store.repository.StockLedgerRepository;
 import com.main2.delivery.store.service.customcolumn.CustomValueConverter;
 
 import lombok.RequiredArgsConstructor;
@@ -23,6 +26,7 @@ import lombok.RequiredArgsConstructor;
 public class IngredientService {
     private final IngredientRepository ingredientRepository;
     private final CustomColumnRepository customColumnRepository;
+    private final StockLedgerRepository stockLedgerRepository;
 
     public List<IngredientResponse> getIngredients(){
         List<CustomColumnRow> columns = customColumnRepository.findAll();
@@ -31,6 +35,7 @@ public class IngredientService {
                 .toList();
     }
 
+    @Transactional 
     public IngredientResponse create(IngredientCreateRequest req){
         String name = req.name().strip();
         List<CustomColumnRow> columns = customColumnRepository.findAll();
@@ -42,6 +47,8 @@ public class IngredientService {
         } catch (DuplicateKeyException e){
             throw new BusinessException(StoreErrorCode.INGREDIENT_ALREADY_EXISTS);
         }
+
+        stockLedgerRepository.insert(StockLedgerEntry.initial(id, req.stock()));    // 원장 추가
 
         return findResponse(id, columns);
     }

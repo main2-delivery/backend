@@ -155,4 +155,22 @@ public class IngredientRepository {
         
         return jdbcClient.sql(sql).param(ingredientId).update();
     }
+
+
+    // [목적] 조정용: 현재 수량을 읽으면서 이 재료 행을 잠금 (커밋까지 다른 요청은 이 재료를 못 바꾸고 기다림)
+    // 삭제된 재료는 없는 것으로 봄
+    public Optional<Long> findStockForUpdate(Long ingredientId){
+        String sql = "SELECT stock FROM " + TenantContext.table("ingredient")
+                    + " WHERE ingredient_id = ? AND deleted_at IS NULL FOR UPDATE";
+
+        return jdbcClient.sql(sql).param(ingredientId).query(Long.class).optional();
+    }
+
+    // [목적] 수량을 정해진 값으로. 원장 기록과 같은 트랜잭션 안에서만 부른다.
+    public void updateStock(Long ingredientId, long stock){
+        String sql = "UPDATE " + TenantContext.table("ingredient")
+                    + " SET stock = ? WHERE ingredient_id = ?";
+
+        jdbcClient.sql(sql).params(stock, ingredientId).update();
+    }
 }
