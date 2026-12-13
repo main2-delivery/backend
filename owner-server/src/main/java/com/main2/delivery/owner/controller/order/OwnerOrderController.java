@@ -83,7 +83,7 @@ public class OwnerOrderController {
         return ApiResponse.ok(ownerOrderHistoryService.getHistory(user.id(), storeId, from, to, status, page, size));
     }
 
-    // 7. 오늘 요약 (주문 수, 접수 기준 매출, 취소·거절 수)
+    // 7. 오늘 요약 (주문 수, 배달 완료 기준 매출·예상 입금액, 진행 중, 취소·거절 수)
     @GetMapping("/stores/{storeId}/orders/summary/today")
     public ApiResponse<OwnerOrderTodaySummaryDto> getTodaySummary(@AuthenticationPrincipal LoginUser user,
                                                                   @PathVariable Long storeId) {

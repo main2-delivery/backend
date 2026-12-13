@@ -53,7 +53,12 @@ ddip:
   delivery:
     dispatch-interval-ms: 2000   # 배차 대기열 확인 주기
     move-interval-ms: 1000       # 로봇 위치 갱신 주기 (= 위치 전송 주기)
-    robot-speed-mps: 4.0         # 로봇 실제 속도 m/s (약 시속 14km)
-    time-scale: 10               # 시연 배속. 10이면 1초에 40m 이동
+    speed:                       # 로봇 종류별 실제 속도 m/s (#109)
+      sidewalk-mps: 1.6          # 보도 로봇 (약 시속 5.8km, 실제 배달로봇 수준)
+      road-mps: 8.0              # 차도 로봇 (약 시속 29km)
+    time-scale: 20               # 시연 배속. 보도 로봇 1초에 32m, 차도 로봇 160m
     arrival-radius-m: 20         # 이 거리 안에 들어오면 도착으로 판정 (실제 GPS 오차 대비)
     simulation-enabled: true     # 로봇 이동 시뮬레이터. 실제 로봇 GPS가 붙으면 false
+  # 티맵 경로 API (#109). 키는 .env 의 TMAP_APP_KEY, 없으면 직선으로 이동
+tmap:
+  app-key: ${TMAP_APP_KEY:}

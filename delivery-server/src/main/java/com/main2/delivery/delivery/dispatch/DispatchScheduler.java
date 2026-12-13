@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 // 배차: 일정 주기로 대기열(오래 기다린 순)에 대기 로봇을 붙인다
 // 로봇을 고르는 방법은 DispatchStrategy에 맡김, 실제 배정은 DeliveryService.assign (수동 API와 같은 길)
 // 대기 로봇이 없으면 배달은 WAITING으로 남고, 로봇이 돌아오면 다음 주기에 배정됨
+// 관제 화면에서 로봇 종류를 정하면 그 종류의 로봇만 후보 (DispatchSettings, #109)
 @Slf4j 
 @Component 
 @RequiredArgsConstructor 
@@ -32,6 +33,7 @@ public class DispatchScheduler {
     private final RobotRepository robotRepository;
     private final DispatchStrategy dispatchStrategy;
     private final DeliveryService deliveryService;
+    private final DispatchSettings dispatchSettings;
 
     @Scheduled(fixedDelayString = "${ddip.delivery.dispatch-interval-ms}")
     public void dispatch() {
@@ -40,7 +42,13 @@ public class DispatchScheduler {
             return;
         }
         // 이번 주기에 쓸 수 있는 로봇 목록. 배정할 때마다 빼서 한 로봇을 두 번 고르지 않게
-        List<RobotEntity> idleRobots = new ArrayList<>(robotRepository.findByStatus(RobotStatus.IDLE));
+        // 관제에서 고른 종류만 남김 (전체면 다 남음)
+        List<RobotEntity> idleRobots = new ArrayList<>();
+        for (RobotEntity robot : robotRepository.findByStatus(RobotStatus.IDLE)) {
+            if (dispatchSettings.allows(robot)) {
+                idleRobots.add(robot);
+            }
+        }
 
         for (DeliveryEntity delivery : waiting){
             if(idleRobots.isEmpty()){
