@@ -29,9 +29,10 @@ import com.main2.delivery.customer.util.HangulUtils;
 
 import lombok.RequiredArgsConstructor;
 
-// 가게·메뉴 검색 (DUDU-40)
-// 배달 가능한 가게(DUDU-38과 같은 판단) 안에서 가게 이름·메뉴 이름을 찾음
-// 일반 검색 → 결과가 없으면 자모 단위 편집거리로 오타 보정 후 다시 검색. 자음만 입력하면 초성 검색
+// 가게·메뉴 검색과 자동완성 (DUDU-40)
+// 둘 다 내 주소로 배달 가능한 가게(DUDU-38과 같은 판단) 안에서만 찾음
+// 검색: 일반 → 결과가 없으면 자모 편집거리로 오타 보정 후 다시. 자음만 입력하면 초성 검색
+// 자동완성: 가게 이름 먼저(최대 5개), 남은 자리는 많이 파는 메뉴 이름. 이름 어디에 있어도 찾음
 @Service
 @RequiredArgsConstructor
 public class SearchService {
@@ -39,6 +40,8 @@ public class SearchService {
     private static final int DEFAULT_RADIUS_M = 3000;
     private static final int MAX_QUERY_LENGTH = 30;
     private static final int MAX_MATCHED_MENUS = 3;
+    private static final int MAX_SUGGESTIONS = 10;
+    private static final int MAX_STORE_SUGGESTIONS = 5;
 
     private final StoreRepository storeRepository;
     private final MenuRepository menuRepository;
@@ -46,6 +49,7 @@ public class SearchService {
     private final UserAddressRepository addressRepository;
     private final DynamicDeliveryFeeService dynamicDeliveryFeeService;
 
+    // [1] 검색 결과
     @Transactional(readOnly = true)
     public SearchResponse search(Long userId, String query, int page, int size) {
         if (page < 0 || size < 1 || size > 50) {
@@ -55,9 +59,7 @@ public class SearchService {
         if (q.isEmpty() || q.length() > MAX_QUERY_LENGTH) {
             throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "검색어는 1~30자");
         }
-        UserAddressEntity home = addressRepository.findByUserIdAndDefaultAddressTrue(userId)
-                .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT,
-                        "기본 배달 주소를 먼저 설정해 주세요"));
+        UserAddressEntity home = findHome(userId);
 
         // 1. 배달 가능 가게 (Geohash 칸 후보 → 직선거리 ≤ 가게 반경)
         List<StoreEntity> stores = new ArrayList<>();
@@ -102,6 +104,85 @@ public class SearchService {
         return new SearchResponse(query.trim(), corrected, hits.size(), pageHits);
     }
 
+    // [2] 자동완성 (입력 중일 때)
+    @Transactional(readOnly = true)
+    public List<String> suggest(Long userId, String query) {
+        List<String> result = new ArrayList<>();
+        String q = HangulUtils.normalize(query);
+        if (q.isEmpty() || q.length() > MAX_QUERY_LENGTH) {
+            return result;
+        }
+        UserAddressEntity home = findHome(userId);
+        double myLat = home.getLat().doubleValue();
+        double myLng = home.getLng().doubleValue();
+
+        List<StoreEntity> stores = new ArrayList<>();
+        Map<Long, Integer> distanceById = new HashMap<>();
+        findDeliverable(myLat, myLng, stores, distanceById);
+
+        boolean chosungOnly = HangulUtils.isChosungOnly(q);
+        // 자음만이면 초성끼리, 아니면 자모로 풀어서 비교 → 치다 만 글자(교촌칰)도 이어짐
+        String key = chosungOnly ? q : HangulUtils.decompose(q);
+
+        // 1. 가게 이름: 검색어로 시작하는 가게 먼저, 그다음 가까운 순, 최대 5개
+        List<StoreEntity> matchedStores = new ArrayList<>();
+        for (StoreEntity store : stores) {
+            if (suggestMatch(store.getStoreName(), key, chosungOnly)) {
+                matchedStores.add(store);
+            }
+        }
+        matchedStores.sort((a, b) -> {
+            boolean aStarts = startsWith(a.getStoreName(), key, chosungOnly);
+            boolean bStarts = startsWith(b.getStoreName(), key, chosungOnly);
+            if (aStarts != bStarts) {
+                return aStarts ? -1 : 1;
+            }
+            return Integer.compare(distanceById.get(a.getId()), distanceById.get(b.getId()));
+        });
+        for (StoreEntity store : matchedStores) {
+            if (result.size() >= MAX_STORE_SUGGESTIONS) {
+                break;
+            }
+            if (!result.contains(store.getStoreName())) {
+                result.add(store.getStoreName());
+            }
+        }
+
+        // 2. 메뉴 이름: 배달 가능 가게들 중 많은 가게가 파는 메뉴 순으로 남은 자리 채움
+        Map<Long, List<String>> menusByStore = loadMenus(stores);
+        Map<String, Integer> menuCounts = new HashMap<>();
+        for (List<String> menus : menusByStore.values()) {
+            for (String menu : menus) {
+                if (suggestMatch(menu, key, chosungOnly)) {
+                    menuCounts.put(menu, menuCounts.getOrDefault(menu, 0) + 1);
+                }
+            }
+        }
+        List<String> menuNames = new ArrayList<>(menuCounts.keySet());
+        menuNames.sort((a, b) -> {
+            int byCount = Integer.compare(menuCounts.get(b), menuCounts.get(a));
+            if (byCount != 0) {
+                return byCount;
+            }
+            return Integer.compare(a.length(), b.length());   // 같으면 짧은 이름 먼저
+        });
+        for (String menu : menuNames) {
+            if (result.size() >= MAX_SUGGESTIONS) {
+                break;
+            }
+            if (!result.contains(menu)) {
+                result.add(menu);
+            }
+        }
+        return result;
+    }
+
+    private UserAddressEntity findHome(Long userId) {
+        return addressRepository.findByUserIdAndDefaultAddressTrue(userId)
+                .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT,
+                        "기본 배달 주소를 먼저 설정해 주세요"));
+    }
+
     // 가게 목록(StoreService)과 같은 판단: 최대 반경 사각형을 덮는 칸 → 직선거리 ≤ 가게 반경
     private void findDeliverable(double myLat, double myLng, List<StoreEntity> out, Map<Long, Integer> distanceById) {
         Integer maxRadius = storeRepository.findMaxDeliveryRadius();
@@ -139,6 +220,23 @@ public class SearchService {
             menus.add(row.getMenuName());
         }
         return menusByStore;
+    }
+
+    // 자동완성 비교: 자음만이면 초성끼리, 아니면 자모끼리 "포함"
+    private boolean suggestMatch(String text, String key, boolean chosungOnly) {
+        String normalized = HangulUtils.normalize(text);
+        if (chosungOnly) {
+            return HangulUtils.chosung(normalized).contains(key);
+        }
+        return HangulUtils.decompose(normalized).contains(key);
+    }
+
+    private boolean startsWith(String text, String key, boolean chosungOnly) {
+        String normalized = HangulUtils.normalize(text);
+        if (chosungOnly) {
+            return HangulUtils.chosung(normalized).startsWith(key);
+        }
+        return HangulUtils.decompose(normalized).startsWith(key);
     }
 
     // 가게 이름 또는 메뉴 이름에 검색어가 들어 있는 가게
