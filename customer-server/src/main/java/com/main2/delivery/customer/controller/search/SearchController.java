@@ -11,7 +11,6 @@ import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.search.SearchResponse;
 import com.main2.delivery.customer.dto.search.SuggestResponse;
 import com.main2.delivery.customer.service.search.SearchService;
-import com.main2.delivery.customer.service.search.SuggestDictionary;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,7 +20,6 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class SearchController {
     private final SearchService searchService;
-    private final SuggestDictionary suggestDictionary;
 
     // 검색 결과 (내 기본 주소로 배달 가능한 가게 안에서)
     @GetMapping
@@ -33,9 +31,11 @@ public class SearchController {
         return ApiResponse.ok(searchService.search(loginUser.id(), q, page, size));
     }
 
-    // 자동완성
+    // 자동완성 (내 기본 주소로 배달 가능한 가게 안에서)
     @GetMapping("/suggest")
-    public ApiResponse<SuggestResponse> suggest(@RequestParam String q) {
-        return ApiResponse.ok(new SuggestResponse(suggestDictionary.suggest(q)));
+    public ApiResponse<SuggestResponse> suggest(
+            @AuthenticationPrincipal LoginUser loginUser,
+            @RequestParam String q) {
+        return ApiResponse.ok(new SuggestResponse(searchService.suggest(loginUser.id(), q)));
     }
 }
