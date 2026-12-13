@@ -17,6 +17,7 @@ import com.main2.delivery.customer.dto.store.MenuResponse;
 import com.main2.delivery.customer.dto.store.StoreDetailResponse;
 import com.main2.delivery.customer.dto.store.StoreListResponse;
 import com.main2.delivery.customer.service.store.StoreService;
+import com.main2.delivery.customer.service.store.StoreSort;
 
 import lombok.RequiredArgsConstructor;
 
@@ -27,10 +28,12 @@ public class StoreController {
     private final StoreService storeService;
 
     // [1] 배달 가능 가게 목록
+    // sort: DEFAULT(추천순) / DISTANCE / RATING / DELIVERY_FEE. 없거나 모르는 값이면 추천순 (DUDU-38)
     @GetMapping
     public ApiResponse<List<StoreListResponse>> findStores(
             @AuthenticationPrincipal LoginUser loginUser,
             @RequestParam(required = false) Long categoryId,
+            @RequestParam(required = false) String sort,
             @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "20") int size) {
         // GET /stores/** 는 로그인 없이도 들어올 수 있는 공개 주소라서 loginUser 가 null 일 수 있다
@@ -38,7 +41,7 @@ public class StoreController {
         if (loginUser == null) {
             throw new BusinessException(CommonErrorCode.COMMON_UNAUTHORIZED);
         }
-        return ApiResponse.ok(storeService.findStores(loginUser.id(), categoryId, page, size));
+        return ApiResponse.ok(storeService.findStores(loginUser.id(), categoryId, StoreSort.from(sort), page, size));
     }
 
     // [2] 가게 상세 (로그인 없이 가능)
