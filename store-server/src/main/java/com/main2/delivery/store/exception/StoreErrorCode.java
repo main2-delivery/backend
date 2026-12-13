@@ -41,7 +41,11 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 없는 재료-거래처 연결 → 404
     INGREDIENT_SUPPLIER_NOT_FOUND(HttpStatus.NOT_FOUND, "재료-거래처 연결을 찾을 수 없습니다."),
     // [목적] 이 재료는 이미 이 거래처와 연결돼 있음 (uk_ingredient_supplier) → 409
-    INGREDIENT_SUPPLIER_ALREADY_EXISTS(HttpStatus.CONFLICT, "이 재료는 이미 이 거래처와 연결돼 있습니다.");
+    INGREDIENT_SUPPLIER_ALREADY_EXISTS(HttpStatus.CONFLICT, "이 재료는 이미 이 거래처와 연결돼 있습니다."),
+    // [목적] 없는 입고 번호 → 404
+    INBOUND_NOT_FOUND(HttpStatus.NOT_FOUND, "입고 기록을 찾을 수 없습니다."),
+    // [목적] 한 번의 입고·발주에 같은 재료가 두 줄 → 400 (한 줄로 합쳐서 보내야 함)
+    ITEM_INGREDIENT_DUPLICATED(HttpStatus.BAD_REQUEST, "같은 재료가 두 번 들어 있습니다.");
 
     private final HttpStatus status;
     private final String message;
