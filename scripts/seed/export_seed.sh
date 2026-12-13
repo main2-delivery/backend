@@ -15,11 +15,13 @@ DB_USER=ddip
 DB_PASS=ddip
 DB_NAME=ddip
 
+SQL_CMD=(docker exec ddip-mysql mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME")
+
 # 데이터만(INSERT) 뽑기. 컬럼 이름을 같이 적어서(complete-insert) 컬럼 순서가 달라도 맞게 들어가게
 DUMP=(docker exec ddip-mysql mysqldump -u"$DB_USER" -p"$DB_PASS"
       --no-tablespaces --single-transaction --skip-lock-tables
       --no-create-info --complete-insert --skip-triggers
-      --skip-add-locks --skip-comments --default-character-set=utf8mb4
+      --skip-add-locks --skip-disable-keys --skip-comments --default-character-set=utf8mb4
       "$DB_NAME")
 
 if [ "$RADIUS" = "0" ]; then
@@ -28,15 +30,22 @@ else
     STORE_WHERE="ST_Distance_Sphere(POINT(lng, lat), POINT($CENTER_LNG, $CENTER_LAT)) <= $RADIUS"
 fi
 IN_STORE="store_id IN (SELECT store_id FROM store WHERE $STORE_WHERE)"
-CRAWLED_REVIEW="$IN_STORE AND user_id IS NULL AND order_id IS NULL"
 
 echo "== 로컬 DB 마이그레이션 버전 (RDS는 main 기준 V14)"
-docker exec ddip-mysql mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -e \
-  "SELECT version, description FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank DESC LIMIT 3" 2>/dev/null
+"${SQL_CMD[@]}" -N -e "SELECT version, description FROM flyway_schema_history WHERE success = 1 ORDER BY installed_rank DESC LIMIT 3" 2>/dev/null
 
 echo "== 뽑을 가게 수 (반경 ${RADIUS}m)"
-docker exec ddip-mysql mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -e \
-  "SELECT COUNT(*) FROM store WHERE $STORE_WHERE" 2>/dev/null
+"${SQL_CMD[@]}" -N -e "SELECT COUNT(*) FROM store WHERE $STORE_WHERE" 2>/dev/null
+
+# 리뷰 임시 복사본: 주문 연결(order_id)만 비움
+# 수집 리뷰는 적재 때 가짜 고객(user_id)과 주문(order_id)이 붙어 있음
+# 주문까지 옮기면 주문 항목·결제가 줄줄이 따라와서, 리뷰 작성자(고객)만 같이 옮기고 주문 연결은 끊는다
+echo "== 리뷰 임시 복사본 만들기 (seed_review)"
+"${SQL_CMD[@]}" -e "
+  DROP TABLE IF EXISTS seed_review;
+  CREATE TABLE seed_review AS SELECT * FROM review WHERE $IN_STORE;
+  UPDATE seed_review SET order_id = NULL;
+  SELECT COUNT(*) AS reviews, COUNT(DISTINCT user_id) AS review_users FROM seed_review;" 2>/dev/null
 
 {
     echo "-- 띱 시연 시드 (생성: $(date '+%Y-%m-%d %H:%M'), 명학역 반경 ${RADIUS}m)"
@@ -48,9 +57,15 @@ docker exec ddip-mysql mysql -u"$DB_USER" -p"$DB_PASS" "$DB_NAME" -N -e \
 "${DUMP[@]}" owner --where="owner_id IN (SELECT owner_id FROM store WHERE $STORE_WHERE AND owner_id IS NOT NULL)" 2>/dev/null >> "$OUT"
 "${DUMP[@]}" store --where="$STORE_WHERE"                                          2>/dev/null >> "$OUT"
 "${DUMP[@]}" menu --where="$IN_STORE AND is_deleted = 0"                           2>/dev/null >> "$OUT"
-"${DUMP[@]}" review --where="$CRAWLED_REVIEW"                                      2>/dev/null >> "$OUT"
-"${DUMP[@]}" review_image --where="review_id IN (SELECT review_id FROM review WHERE $CRAWLED_REVIEW)" 2>/dev/null >> "$OUT"
 "${DUMP[@]}" store_closure --where="$IN_STORE"                                     2>/dev/null >> "$OUT"
+
+# 리뷰 작성자(가짜 고객) → 리뷰(임시 테이블 이름을 review 로 바꿔서) → 리뷰 사진
+"${DUMP[@]}" user --where="user_id IN (SELECT DISTINCT user_id FROM seed_review)" 2>/dev/null >> "$OUT"
+"${DUMP[@]}" seed_review 2>/dev/null | sed 's/`seed_review`/`review`/g' >> "$OUT"
+"${DUMP[@]}" review_image --where="review_id IN (SELECT review_id FROM seed_review)" 2>/dev/null >> "$OUT"
+
+# 임시 테이블 정리 (로컬 원본은 그대로)
+"${SQL_CMD[@]}" -e "DROP TABLE IF EXISTS seed_review" 2>/dev/null
 
 cat >> "$OUT" <<'SQL'
 
@@ -62,10 +77,13 @@ UPDATE menu         SET image_url = REPLACE(image_url, 'http://localhost:8082', 
 UPDATE review_image SET image_url = REPLACE(image_url, 'http://localhost:8082', 'https://dips-delivery.site') WHERE image_url LIKE 'http://localhost:8082%';
 
 -- 시연 고객 1명. 비밀번호는 점주 계정과 같은 값 (해시를 그대로 복사)
-INSERT INTO `user` (login_id, phone, password_hash, name, nickname)
+-- 리뷰 작성자 중에 같은 아이디·번호·닉네임이 있으면 건너뜀 (IGNORE)
+INSERT IGNORE INTO `user` (login_id, phone, password_hash, name, nickname)
 SELECT 'customer01', '01000000001', password_hash, '시연 고객', '시연고객'
 FROM owner ORDER BY owner_id LIMIT 1;
 SQL
 
 echo "== 완료: $OUT ($(wc -c < "$OUT") bytes)"
-grep -c "^INSERT" "$OUT" | xargs echo "INSERT 문 수:"
+for t in store menu owner user review review_image; do
+    printf "%-14s INSERT 문 %s개\n" "$t" "$(grep -c "^INSERT INTO \`$t\`" "$OUT")"
+done
