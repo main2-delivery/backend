@@ -30,4 +30,8 @@ public interface StoreRepository extends JpaRepository<StoreEntity , Long> {
 
     @Query(value = "select max(delivery_radius_m) from store", nativeQuery = true)
     Integer findMaxDeliveryRadius(); 
+
+    // 자동완성 사전: 가게 이름별 개수 (DUDU-40)
+    @Query(value = "select store_name as name, count(*) as cnt from store group by store_name", nativeQuery = true)
+    List<NameCountRow> findStoreNameCounts();
 }
