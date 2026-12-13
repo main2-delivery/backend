@@ -19,7 +19,9 @@ import com.main2.delivery.customer.dto.order.OrderCreateRequest;
 import com.main2.delivery.customer.dto.order.OrderCreateResponse;
 import com.main2.delivery.customer.dto.order.OrderDetailResponse;
 import com.main2.delivery.customer.dto.order.OrderListResponse;
+import com.main2.delivery.customer.dto.payment.PaymentDetailResponse;
 import com.main2.delivery.customer.service.order.OrderService;
+import com.main2.delivery.customer.service.payment.PaymentQueryService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,6 +30,7 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor 
 public class OrderController {
     private final OrderService orderService;
+    private final PaymentQueryService paymentQueryService;
 
     // [1] 주문 생성
     @PostMapping
@@ -62,5 +65,13 @@ public class OrderController {
             @PathVariable Long orderId,
             @RequestBody(required = false) OrderCancelRequest req) {
         return ApiResponse.ok(orderService.cancelOrder(loginUser.id(), orderId, req));
+    }
+
+    // [5] 주문의 결제·환불 내역
+    @GetMapping("/{orderId}/payment")
+    public ApiResponse<PaymentDetailResponse> getPayment(
+            @AuthenticationPrincipal LoginUser loginUser,
+            @PathVariable Long orderId) {
+        return ApiResponse.ok(paymentQueryService.getPayment(loginUser.id(), orderId));
     }
 }

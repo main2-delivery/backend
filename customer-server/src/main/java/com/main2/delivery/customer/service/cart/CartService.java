@@ -18,6 +18,7 @@ import com.main2.delivery.customer.exception.CartErrorCode;
 import com.main2.delivery.customer.repository.cart.CartRedisRepository;
 import com.main2.delivery.customer.repository.store.MenuRepository;
 import com.main2.delivery.customer.repository.store.StoreRepository;
+import com.main2.delivery.customer.service.deliveryfee.DynamicDeliveryFeeService;
 
 import org.springframework.transaction.annotation.Transactional;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +30,7 @@ public class CartService {
     private final CartRedisRepository cartRedisRepository;
     private final MenuRepository menuRepository;
     private final StoreRepository storeRepository;
+    private final DynamicDeliveryFeeService dynamicDeliveryFeeService;
 
     // [1] 장바구니 조회(금액은 현재 DB 가격으로 계산)
     @Transactional (readOnly = true)
@@ -59,7 +61,7 @@ public class CartService {
         if (result.isEmpty()){
             return new CartResponse();
         }
-        return new CartResponse(store, result);
+        return new CartResponse(store, result, dynamicDeliveryFeeService.quote(store));
     }
 
     // [2] 담기 (가게당 장바구니 1개, 같은 메뉴는 수량 증가)

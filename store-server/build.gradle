@@ -1,3 +1,6 @@
 dependencies {
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+    implementation 'org.springframework.boot:spring-boot-starter-jdbc'      // 연결 풀 + JdbcClient (JPA 없이 SQL 직접)
+    implementation 'org.springframework.boot:spring-boot-starter-flyway'     // 서버 켤 때 SQL 파일 자동 실행
+    runtimeOnly 'org.flywaydb:flyway-mysql'                                  // Flyway가 MySQL을 다룰 수 있게 해 주는 부품
 }

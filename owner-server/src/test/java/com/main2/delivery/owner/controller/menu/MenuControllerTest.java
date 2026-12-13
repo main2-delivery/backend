@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 
@@ -53,5 +54,28 @@ class MenuControllerTest {
 
         verify(menuService, never()).findMenus(anyLong(), anyLong());
         verify(menuService, never()).copyMenu(anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("메뉴 가격이 1,000만 원 이상이면 400 COMMON_INVALID_INPUT (price), 서비스는 호출하지 않는다")
+    void price_overMax() throws Exception {
+        mockMvc.perform(post("/api/owner/stores/20/menus").header("X-Test-User-Id", "7").header("X-Test-Role", "OWNER")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"떡볶이\",\"price\":10000000}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("COMMON_INVALID_INPUT"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].field").value("price"))
+                .andExpect(jsonPath("$.error.fieldErrors[0].reason").value("가격은 9,999,999원 이하로 입력해 주세요."));
+
+        verify(menuService, never()).create(anyLong(), anyLong(), any());
+    }
+
+    @Test
+    @DisplayName("메뉴 가격 9,999,999원까지는 등록된다")
+    void price_atMax() throws Exception {
+        mockMvc.perform(post("/api/owner/stores/20/menus").header("X-Test-User-Id", "7").header("X-Test-Role", "OWNER")
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"name\":\"떡볶이\",\"price\":9999999}"))
+                .andExpect(status().is2xxSuccessful());
+
+        verify(menuService).create(anyLong(), anyLong(), any());
     }
 }

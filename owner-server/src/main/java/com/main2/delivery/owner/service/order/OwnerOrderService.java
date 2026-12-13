@@ -11,7 +11,7 @@ import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
-import com.main2.delivery.owner.service.store.StoreService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
@@ -32,21 +32,28 @@ public class OwnerOrderService {
     private static final Set<OrderStatus> ACTIVE =
             EnumSet.of(OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED);
 
+    // 조리 예상 시간 허용 범위 (DUDU-86, V11 의 DB CHECK 와 같은 값)
+    private static final int MIN_COOKING_MINUTES = 5;
+    private static final int MAX_COOKING_MINUTES = 120;
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
-    private final StoreService storeService;
+    private final StoreOwnershipChecker storeOwnershipChecker;
     private final OwnerOrderChanger ownerOrderChanger;
     private final OrderSseService orderSseService;
 
     // 1. 진행 중 주문 (화면을 새로 열거나 SSE 가 다시 붙었을 때)
     @Transactional(readOnly = true)
     public List<OwnerOrderResponseDto> getActiveOrders(Long ownerId, Long storeId) {
-        storeService.checkMyStore(ownerId, storeId);
+        storeOwnershipChecker.checkMyStore(ownerId, storeId);
         List<OrderEntity> orders = orderRepository.findByStoreIdAndStatusInOrderByIdAsc(storeId, ACTIVE);
         return toResponses(orders);
     }
 
     // 2. 실시간 구독 (연결 직후 진행 중 주문을 같이 보냄)
+    // 같은 클래스의 getActiveOrders 를 안에서 부르면 그쪽 @Transactional 이 적용되지 않으므로 여기에 직접 붙인다
+    // (주문서에 주문자 표시명을 넣으면서 order.getUser() 를 읽게 됨 → 트랜잭션 밖이면 LazyInitializationException, DUDU-96)
+    @Transactional(readOnly = true)
     public SseEmitter subscribe(Long ownerId, Long storeId) {
         List<OwnerOrderResponseDto> activeOrders = getActiveOrders(ownerId, storeId);
         return orderSseService.subscribe(storeId, activeOrders);
@@ -55,9 +62,14 @@ public class OwnerOrderService {
     // 3. 접수
     public OrderStatusResponseDto accept(Long ownerId, Long orderId, OrderAcceptRequestDto request) {
         Integer minutes = request == null ? null : request.getCookingMinutes();
-        if (minutes == null || minutes < 1 || minutes > 180) {
-            throw new BusinessException(OwnerErrorCode.ORDER_INVALID_COOKING_MINUTES);
-        }
+
+        // 조리 예상 시간 검사: 없거나 5~120분 밖이면 400 (DUDU-86). null 검사를 먼저 해야 비교에서 NPE 가 안 남
+        if (minutes == null || minutes < MIN_COOKING_MINUTES || minutes >
+            MAX_COOKING_MINUTES){
+                throw new BusinessException(OwnerErrorCode.ORDER_INVALID_COOKING_MINUTES);
+            }
+
+
         try {
             return OrderStatusResponseDto.from(ownerOrderChanger.accept(ownerId, orderId, minutes), minutes);
         } catch (ObjectOptimisticLockingFailureException e) {

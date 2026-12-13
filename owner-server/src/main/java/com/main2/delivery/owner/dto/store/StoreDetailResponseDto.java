@@ -31,8 +31,16 @@ public class StoreDetailResponseDto {
     private LocalTime closeTime;
     private String status;
     private String logoUrl;
+    private String description;                 // 가게 소개 (DUDU-98)
+    private String notice;                      // 가게 알림 (DUDU-98)
+    private StoreClosureResponseDto activeClosure;   // 지금 휴무 중이면 그 휴무, 아니면 null (DUDU-98)
 
+    // 휴무 정보 없이 (activeClosure = null)
     public static StoreDetailResponseDto from(StoreEntity store) {
+        return from(store, null);
+    }
+
+    public static StoreDetailResponseDto from(StoreEntity store, StoreClosureResponseDto activeClosure) {
         boolean hasCategory = store.getCategory() != null;
         return StoreDetailResponseDto.builder()
                 .storeId(store.getId())
@@ -51,6 +59,9 @@ public class StoreDetailResponseDto {
                 .closeTime(store.getCloseTime())
                 .status(store.getStatus())
                 .logoUrl(store.getImageUrl())
+                .description(store.getDescription())
+                .notice(store.getNotice())
+                .activeClosure(activeClosure)
                 .build();
     }
 }

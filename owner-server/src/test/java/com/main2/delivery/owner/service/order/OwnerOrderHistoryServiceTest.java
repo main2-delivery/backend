@@ -13,13 +13,14 @@ import com.main2.delivery.owner.dto.order.OwnerOrderTodaySummaryDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
-import com.main2.delivery.owner.service.store.StoreService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageImpl;
 import org.springframework.data.domain.PageRequest;
@@ -54,7 +55,9 @@ class OwnerOrderHistoryServiceTest {
 
     @Mock OrderRepository orderRepository;
     @Mock OrderItemRepository orderItemRepository;
-    @Mock StoreService storeService;
+    @Mock StoreOwnershipChecker storeOwnershipChecker;
+    // 계산 부품은 가짜 대신 진짜를 넣어 예상 입금액까지 확인 (12-11 확정 값)
+    @Spy SettlementEstimator settlementEstimator = new SettlementEstimator(0.068, 0.03, 0.10);
     @InjectMocks OwnerOrderHistoryService service;
 
     private OrderEntity order(Long ownerId) {
@@ -146,23 +149,73 @@ class OwnerOrderHistoryServiceTest {
     }
 
     @Test
-    @DisplayName("오늘 요약: 주문 수는 전체, 매출은 접수 이후 상태만, 취소·거절은 따로 센다")
+    @DisplayName("오늘 요약: 매출은 배달 완료 주문의 메뉴 금액만, 진행 중은 따로, 취소·거절은 건수만 센다")
     void todaySummary() {
         given(orderRepository.sumByStatus(eq(STORE_ID), any(), any())).willReturn(List.of(
                 new Object[]{OrderStatus.PENDING, 1L, 15000L},
                 new Object[]{OrderStatus.ACCEPTED, 2L, 40000L},
-                new Object[]{OrderStatus.COOKED, 1L, 23000L},
+                new Object[]{OrderStatus.DELIVERING, 1L, 23000L},
+                new Object[]{OrderStatus.DELIVERED, 8L, 120000L},
                 new Object[]{OrderStatus.CANCELED, 1L, 18000L},
                 new Object[]{OrderStatus.REJECTED, 2L, 30000L}));
 
         OwnerOrderTodaySummaryDto summary = service.getTodaySummary(OWNER_ID, STORE_ID);
 
-        verify(storeService).checkMyStore(OWNER_ID, STORE_ID);
-        assertThat(summary.getOrderCount()).isEqualTo(7);
-        assertThat(summary.getSalesAmount()).isEqualTo(63000);
+        verify(storeOwnershipChecker).checkMyStore(OWNER_ID, STORE_ID);
+        assertThat(summary.getOrderCount()).isEqualTo(15);
+        assertThat(summary.getDeliveredCount()).isEqualTo(8);
+        assertThat(summary.getSalesAmount()).isEqualTo(120000);        // 배달 완료만
+        assertThat(summary.getInProgressCount()).isEqualTo(4);          // 대기 1 + 접수 2 + 배달 중 1
+        assertThat(summary.getInProgressAmount()).isEqualTo(78000);
         assertThat(summary.getCanceledCount()).isEqualTo(1);
         assertThat(summary.getRejectedCount()).isEqualTo(2);
         assertThat(summary.getAvgCookMinutes()).isNull();   // 조리 완료 주문이 없으면 null
+    }
+
+    @Test
+    @DisplayName("오늘 요약: 결제 대기·결제 만료 주문은 주문 수에도 매출에도 넣지 않는다")
+    void todaySummaryExcludesUnpaid() {
+        given(orderRepository.sumByStatus(eq(STORE_ID), any(), any())).willReturn(List.of(
+                new Object[]{OrderStatus.PAYMENT_PENDING, 3L, 50000L},
+                new Object[]{OrderStatus.PAYMENT_EXPIRED, 2L, 30000L},
+                new Object[]{OrderStatus.DELIVERED, 1L, 20000L}));
+
+        OwnerOrderTodaySummaryDto summary = service.getTodaySummary(OWNER_ID, STORE_ID);
+
+        assertThat(summary.getOrderCount()).isEqualTo(1);
+        assertThat(summary.getSalesAmount()).isEqualTo(20000);
+        assertThat(summary.getInProgressCount()).isZero();
+    }
+
+    @Test
+    @DisplayName("오늘 요약: 매출로 예상 입금액을 계산한다 (120,000원 → 107,064원)")
+    void todaySummarySettlement() {
+        given(orderRepository.sumByStatus(eq(STORE_ID), any(), any())).willReturn(List.<Object[]>of(
+                new Object[]{OrderStatus.DELIVERED, 8L, 120000L}));
+
+        OwnerOrderTodaySummaryDto summary = service.getTodaySummary(OWNER_ID, STORE_ID);
+
+        assertThat(summary.getSettlement().getCommissionFee()).isEqualTo(8160);
+        assertThat(summary.getSettlement().getPaymentFee()).isEqualTo(3600);
+        assertThat(summary.getSettlement().getVat()).isEqualTo(1176);
+        assertThat(summary.getSettlement().getExpectedPayout()).isEqualTo(107064);
+    }
+
+    @Test
+    @DisplayName("오늘 요약: 오늘 0시 이상 ~ 내일 0시 미만으로 조회해, 23:59 주문은 오늘이고 0:00 주문은 내일이다")
+    void todaySummaryBoundary() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 11, 23, 59, 30);
+        OwnerOrderHistoryService fixed = spy(service);
+        doReturn(now).when(fixed).now();
+
+        fixed.getTodaySummary(OWNER_ID, STORE_ID);
+
+        // 저장소 쿼리는 createdAt >= start and createdAt < end → 12-11 23:59:59 는 포함, 12-12 00:00:00 은 제외
+        LocalDateTime todayStart = LocalDateTime.of(2026, 12, 11, 0, 0);
+        LocalDateTime tomorrowStart = LocalDateTime.of(2026, 12, 12, 0, 0);
+        verify(orderRepository).sumByStatus(STORE_ID, todayStart, tomorrowStart);
+        // 어제 비교는 어제 0시 ~ 어제 같은 시각까지
+        verify(orderRepository).sumByStatus(STORE_ID, todayStart.minusDays(1), now.minusDays(1));
     }
 
     @Test
@@ -173,10 +226,10 @@ class OwnerOrderHistoryServiceTest {
         doReturn(now).when(fixed).now();
         LocalDateTime todayStart = LocalDateTime.of(2026, 11, 29, 0, 0);
         given(orderRepository.sumByStatus(STORE_ID, todayStart, todayStart.plusDays(1)))
-                .willReturn(List.<Object[]>of(new Object[]{OrderStatus.ACCEPTED, 3L, 60000L}));
+                .willReturn(List.<Object[]>of(new Object[]{OrderStatus.DELIVERED, 3L, 60000L}));
         given(orderRepository.sumByStatus(STORE_ID, todayStart.minusDays(1), now.minusDays(1)))
-                .willReturn(List.<Object[]>of(new Object[]{OrderStatus.COOKED, 2L, 45000L}));
-        given(orderRepository.countByHour(STORE_ID, todayStart, todayStart.plusDays(1)))
+                .willReturn(List.<Object[]>of(new Object[]{OrderStatus.DELIVERED, 2L, 45000L}));
+        given(orderRepository.countByHour(eq(STORE_ID), eq(todayStart), eq(todayStart.plusDays(1)), any()))
                 .willReturn(List.of(new Object[]{13, 2L}, new Object[]{11, 1L}));
         given(orderItemRepository.sumByMenu(eq(STORE_ID), eq(todayStart), eq(todayStart.plusDays(1)), any()))
                 .willReturn(List.of(new Object[]{"A", 9L, 90000L}, new Object[]{"B", 8L, 1L}, new Object[]{"C", 7L, 1L},

@@ -1,0 +1,91 @@
+package com.main2.delivery.store.repository;
+
+
+
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.springframework.jdbc.core.RowMapper;
+import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.stereotype.Repository;
+
+import com.main2.delivery.store.service.ledger.AdjustReason;
+import com.main2.delivery.store.service.ledger.LedgerType;
+import com.main2.delivery.store.tenant.TenantContext;
+
+import lombok.RequiredArgsConstructor;
+
+@Repository 
+@RequiredArgsConstructor 
+public class StockLedgerRepository {
+    
+    private final JdbcClient jdbcClient;
+
+    // [목적] DB 한 줄 -> LedgerRow. type, reason은 저장된 이름으로 enum을 되찾음
+    private static final RowMapper<LedgerRow> ROW_MAPPER = (rs, rowNum) -> new LedgerRow(
+        rs.getLong("ledger_id"), 
+        rs.getLong("ingredient_id"), 
+        rs.getString("name"), 
+        rs.getString("unit"), 
+        LedgerType.valueOf(rs.getString("type")), 
+        rs.getLong("delta"), 
+        rs.getLong("stock_after"), 
+        rs.getString("reason") == null ? null : AdjustReason.valueOf(rs.getString("reason")), 
+        rs.getObject("created_at", LocalDateTime.class));
+
+    // [목적] 원장 한 줄 추가. 원장은 추가만 한다. (수정, 삭제 메서드를 만들지 않음)
+    public void insert(StockLedgerEntry entry){
+        String sql = "INSERT INTO " + TenantContext.table("stock_ledger")
+                + " (ingredient_id, type, delta, stock_after, reason, inbound_id, order_id)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?)";
+
+        jdbcClient.sql(sql).params(entry.ingredientId(), entry.type().name(), entry.delta(), entry.stockAfter(), 
+        entry.reason() == null ? null : entry.reason().name(),
+        entry.inboundId(), entry.orderId()).update();
+    }
+
+    // [목적] 원장 조회 (최신순, 커서 페이징). 조건은 값이 있는 것만 WHERE에 붙임
+    //      재료 이름 단위를 보여주려고 재료 표와 JOIN (삭제된 재료도 포함)
+    public List<LedgerRow> search(LedgerSearch s){
+        StringBuilder sql =  new StringBuilder(
+            "SELECT l.ledger_id, l.ingredient_id, i.name, i.unit, l.type, l.delta, l.stock_after, l.reason, l.created_at"
+            + " FROM " + TenantContext.table("stock_ledger") + " l"
+            + " JOIN " + TenantContext.table("ingredient") + " i ON i.ingredient_id = l.ingredient_id"
+            + " WHERE 1 = 1");
+        
+        List<Object> params = new ArrayList<>();
+
+        if(s.ingredientId() != null){
+            sql.append(" AND l.ingredient_id = ?");
+            params.add(s.ingredientId());
+        }
+
+        if(s.type() != null){
+            sql.append(" AND l.type = ?");
+            params.add(s.type().name());
+        }
+
+        if(s.fromInclusive() != null){
+            sql.append(" AND l.created_at >= ?");
+            params.add(s.fromInclusive());
+        }
+
+        if(s.toExclusive() != null){
+            sql.append(" AND l.created_at < ?");
+            params.add(s.toExclusive());
+        }
+
+        if(s.before() != null){
+            sql.append(" AND l.ledger_id < ?");
+            params.add(s.before());
+        }
+
+        sql.append(" ORDER BY l.ledger_id DESC LIMIT ?");
+        params.add(s.limit());
+
+        return jdbcClient.sql(sql.toString()).params(params).query(ROW_MAPPER).list();
+    }
+
+
+}

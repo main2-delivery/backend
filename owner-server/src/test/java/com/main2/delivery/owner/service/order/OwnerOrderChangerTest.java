@@ -12,12 +12,14 @@ import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderRepository;
 import com.main2.delivery.owner.service.menu.MenuService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -44,6 +46,7 @@ class OwnerOrderChangerTest {
     @Mock OrderRepository orderRepository;
     @Mock MenuService menuService;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Spy StoreOwnershipChecker storeOwnershipChecker = new StoreOwnershipChecker(null);   // isMine 은 실제 규칙으로
     @InjectMocks OwnerOrderChanger changer;
 
     private OrderEntity order(Long ownerId, OrderStatus status) {
@@ -68,7 +71,7 @@ class OwnerOrderChangerTest {
     }
 
     @Test
-    @DisplayName("접수하면 ACCEPTED·접수 시각이 저장되고 조리 시간이 담긴 ORDER_ACCEPTED 이벤트가 발행된다")
+    @DisplayName("접수하면 ACCEPTED·접수 시각·조리 예상 시간이 저장되고 조리 시간이 담긴 ORDER_ACCEPTED 이벤트가 발행된다")
     void accept() {
         OrderEntity order = order(OWNER_ID, OrderStatus.PENDING);
 
@@ -76,6 +79,7 @@ class OwnerOrderChangerTest {
 
         assertThat(order.getStatus()).isEqualTo(OrderStatus.ACCEPTED);
         assertThat(order.getAcceptedAt()).isNotNull();
+        assertThat(order.getCookingMinutes()).isEqualTo(20);   // 새로고침해도 유지되도록 저장 (DUDU-86)
         ArgumentCaptor<OrderEvent> captor = ArgumentCaptor.forClass(OrderEvent.class);
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().eventType()).isEqualTo(OrderEventType.ORDER_ACCEPTED);

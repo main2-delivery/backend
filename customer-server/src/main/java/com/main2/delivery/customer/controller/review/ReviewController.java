@@ -1,5 +1,7 @@
 package com.main2.delivery.customer.controller.review;
 
+import java.util.List;
+
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -15,6 +17,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
+import com.main2.delivery.customer.dto.review.MyReviewResponse;
 import com.main2.delivery.customer.dto.review.ReviewListResponse;
 import com.main2.delivery.customer.dto.review.ReviewRequest;
 import com.main2.delivery.customer.dto.review.ReviewResponse;
@@ -64,5 +67,14 @@ public class ReviewController {
             @PathVariable Long reviewId) {
         reviewService.delete(loginUser.id(), reviewId);
         return ApiResponse.ok();
+    }
+
+    // [5] 내 리뷰 목록
+    @GetMapping("/reviews/me")
+    public ApiResponse<List<MyReviewResponse>> findMyReviews(
+            @AuthenticationPrincipal LoginUser loginUser,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "50") int size) {
+        return ApiResponse.ok(reviewService.findMyReviews(loginUser.id(), page, size));
     }
 }

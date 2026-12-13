@@ -36,6 +36,7 @@ spring:
 internal:
   api-key: ${INTERNAL_API_KEY:local-internal-key}
   customer-base-url: ${CUSTOMER_BASE_URL:http://localhost:8081}
+  delivery-base-url: ${DELIVERY_BASE_URL:http://localhost:8083}   # 조리 완료를 배달 서버로 (#101)
 
 # 이미지 업로드 (DUDU-18). 로컬 폴더에 저장하고 업주 서버가 /images/** 로 내보낸다
 app:
@@ -68,3 +69,9 @@ ddip:
     access-ttl: 30m
     refresh-ttl: 7d   # 업주는 공용 PC·민감 기능이라 고객(14일)보다 짧게
     cookie-secure: ${JWT_COOKIE_SECURE:false}
+
+  # 예상 입금액 (DUDU-87, 12-11 팀 확정). 배달팁은 고객 부담이라 여기 없음
+  settlement:
+    commission-rate: 0.068   # 중개수수료 6.8%
+    payment-fee-rate: 0.03   # 결제수수료 3.0%
+    vat-rate: 0.10           # 수수료에 붙는 부가세 10%

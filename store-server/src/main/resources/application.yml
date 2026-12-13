@@ -4,6 +4,26 @@ server:
 spring:
   application:
     name: store-server
+  # ← 추가: backend/.env 를 읽음 (owner-server와 같은 방식)
+  config:
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
+  # ← 추가: 공통 스키마 ddip_saas 에 접속. 없으면 만들어 줌
+  datasource:
+    url: jdbc:mysql://${SAAS_DB_HOST:localhost}:${SAAS_DB_PORT:3308}/ddip_saas?serverTimezone=Asia/Seoul&characterEncoding=UTF-8
+    username: ${SAAS_DB_USER:ddip_saas}
+    password: ${SAAS_DB_PASSWORD:ddip_saas}
+    hikari:
+      maximum-pool-size: 10   # 연결 풀 크기 고정
+  # ← 추가: 공통 스키마용 SQL만 실행
+  flyway:
+    enabled: true
+    locations: classpath:db/migration/common
+# [목적] 서버 간 호출 설정
+#  api-key: owner-server 에 보낼 공유 키 (.env INTERNAL_API_KEY, 모든 서버가 같은 값)
+#  owner-base-url: 가게 주인을 물어볼 owner-server 주소
+internal:
+  api-key: ${INTERNAL_API_KEY:local-internal-key}
+  owner-base-url: ${OWNER_BASE_URL:http://localhost:8082}
 
 management:
   endpoints:
@@ -19,4 +39,9 @@ management:
 ddip:
   auth:
     dev-header:
-      enabled: true   # Security 적용 전 개발용 테스트 헤더 인증. DUDU-32(JWT) 적용 시 false
+      enabled: ${DEV_HEADER_ENABLED:false}   # 기본 꺼짐(쿠키 로그인). 로컬 .env에서만 true. 배포에서는 절대 켜지 말 것
+  jwt:
+    # owner-server와 반드시 같은 키 (업주 토큰을 검사하므로). 기본값도 owner-server yml과 같게
+    secret: ${OWNER_JWT_SECRET:local-owner-jwt-secret-0123456789-abcdefgh}
+    access-ttl: 30m     # 발급하지 않으므로 실제로 쓰이진 않음. 생성자 때문에 owner-server와 같은 값
+    refresh-ttl: 7d

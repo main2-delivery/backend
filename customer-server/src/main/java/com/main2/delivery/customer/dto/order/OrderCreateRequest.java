@@ -12,4 +12,7 @@ public class OrderCreateRequest {
     private Long addressId;     // 배달 주소
     private String requestNote; // 요청사항
     private String paymentMethod;   // CARD / EASY_PAY  
+    private Integer expectedDeliveryFee;   // 주문서에서 본 배달팁 (다르면 409, 없으면 비교 안 함. DUDU-62)
+    private Long couponId;                 // 쓸 쿠폰 (없으면 null, DUDU-41)
 }
+

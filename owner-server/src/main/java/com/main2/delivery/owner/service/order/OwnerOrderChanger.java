@@ -9,6 +9,7 @@ import com.main2.delivery.owner.dto.menu.MenuFlagRequest;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderRepository;
 import com.main2.delivery.owner.service.menu.MenuService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -27,6 +28,7 @@ public class OwnerOrderChanger {
     private final OrderRepository orderRepository;
     private final MenuService menuService;
     private final ApplicationEventPublisher eventPublisher;
+    private final StoreOwnershipChecker storeOwnershipChecker;
 
     // 접수: PENDING → ACCEPTED
     @Transactional
@@ -35,6 +37,10 @@ public class OwnerOrderChanger {
         requireStatus(order, Set.of(OrderStatus.PENDING));
         order.setStatus(OrderStatus.ACCEPTED);
         order.setAcceptedAt(LocalDateTime.now());
+
+        // 조리 예상 시간 저장 (새로고침해도 유지되게, DUDU-86). 트랜잭션 끝날 때 변경 감지로 UPDATE
+        order.setCookingMinutes(cookingMinutes);
+
         eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_ACCEPTED, order, Map.of("cookingMinutes", cookingMinutes)));
         return order;
     }
@@ -71,7 +77,7 @@ public class OwnerOrderChanger {
     private OrderEntity findMyOrder(Long ownerId, Long orderId) {
         OrderEntity order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.ORDER_NOT_FOUND));
-        if (order.getStore().getOwner() == null || !order.getStore().getOwner().getId().equals(ownerId)) {
+        if (!storeOwnershipChecker.isMine(order.getStore(), ownerId)) {
             throw new BusinessException(OwnerErrorCode.ORDER_NOT_OWNER);
         }
         return order;

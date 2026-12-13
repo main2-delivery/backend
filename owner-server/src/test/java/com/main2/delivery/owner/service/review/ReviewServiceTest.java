@@ -16,7 +16,6 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.PageRequest;
@@ -25,7 +24,7 @@ import org.springframework.data.domain.SliceImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
 import com.main2.delivery.common.exception.BusinessException;
-import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.common.exception.ErrorCode;
 import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.core.entity.ReviewEntity;
 import com.main2.delivery.core.entity.StoreEntity;
@@ -33,12 +32,15 @@ import com.main2.delivery.core.entity.UserEntity;
 import com.main2.delivery.owner.dto.review.ReviewPageResponse;
 import com.main2.delivery.owner.dto.review.ReviewReplyRequest;
 import com.main2.delivery.owner.dto.review.ReviewResponse;
+import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.review.ReviewRepository;
 import com.main2.delivery.owner.repository.store.StoreRepository;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 
 /**
  * 리뷰 서비스 단위 테스트.
  * DB 대신 가짜 Repository(@Mock)를 써서, 로그인(JWT) 없이 ownerId만 넘겨 확인한다.
+ * 내 가게 확인은 진짜 StoreOwnershipChecker를 써서 403·404까지 실제로 확인한다 (가게 조회만 가짜).
  */
 @ExtendWith(MockitoExtension.class)
 class ReviewServiceTest {
@@ -49,7 +51,6 @@ class ReviewServiceTest {
     @Mock
     StoreRepository storeRepository;
 
-    @InjectMocks
     ReviewService reviewService;
 
     static final Long MY_OWNER_ID = 17L;
@@ -68,6 +69,8 @@ class ReviewServiceTest {
 
     @BeforeEach
     void setUp() {
+        reviewService = new ReviewService(reviewRepository, new StoreOwnershipChecker(storeRepository));
+
         OwnerEntity me = OwnerEntity.builder()
                 .phone("01011112222")
                 .passwordHash("test-hash")
@@ -160,7 +163,7 @@ class ReviewServiceTest {
             given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.of(myStore));
 
             assertErrorCode(() -> reviewService.findReviews(OTHER_OWNER_ID, MY_STORE_ID, false, pageable),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
             verify(reviewRepository, never()).findByStoreId(any(), any());
         }
 
@@ -169,7 +172,7 @@ class ReviewServiceTest {
             given(storeRepository.findById(COLLECTED_STORE_ID)).willReturn(Optional.of(collectedStore));
 
             assertErrorCode(() -> reviewService.findReviews(MY_OWNER_ID, COLLECTED_STORE_ID, false, pageable),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
         }
 
         @Test
@@ -177,7 +180,7 @@ class ReviewServiceTest {
             given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.empty());
 
             assertErrorCode(() -> reviewService.findReviews(MY_OWNER_ID, MY_STORE_ID, false, pageable),
-                    CommonErrorCode.COMMON_NOT_FOUND);
+                    OwnerErrorCode.STORE_NOT_FOUND);
         }
     }
 
@@ -212,7 +215,7 @@ class ReviewServiceTest {
             given(reviewRepository.findWithStoreById(MY_REVIEW_ID)).willReturn(Optional.of(myReview));
 
             assertErrorCode(() -> reviewService.putReply(OTHER_OWNER_ID, MY_REVIEW_ID, reply("남의 답글")),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
             assertThat(myReview.getReply()).isNull();
         }
 
@@ -221,7 +224,7 @@ class ReviewServiceTest {
             given(reviewRepository.findWithStoreById(COLLECTED_REVIEW_ID)).willReturn(Optional.of(noUserReview));
 
             assertErrorCode(() -> reviewService.putReply(MY_OWNER_ID, COLLECTED_REVIEW_ID, reply("답글")),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
         }
 
         @Test
@@ -229,7 +232,7 @@ class ReviewServiceTest {
             given(reviewRepository.findWithStoreById(MY_REVIEW_ID)).willReturn(Optional.empty());
 
             assertErrorCode(() -> reviewService.putReply(MY_OWNER_ID, MY_REVIEW_ID, reply("답글")),
-                    CommonErrorCode.COMMON_NOT_FOUND);
+                    OwnerErrorCode.REVIEW_NOT_FOUND);
         }
     }
 
@@ -255,7 +258,7 @@ class ReviewServiceTest {
             given(reviewRepository.findWithStoreById(MY_REVIEW_ID)).willReturn(Optional.of(myReview));
 
             assertErrorCode(() -> reviewService.deleteReply(OTHER_OWNER_ID, MY_REVIEW_ID),
-                    CommonErrorCode.COMMON_FORBIDDEN);
+                    OwnerErrorCode.STORE_NOT_OWNER);
             assertThat(myReview.getReply()).isEqualTo("감사합니다");
         }
 
@@ -264,7 +267,7 @@ class ReviewServiceTest {
             given(reviewRepository.findWithStoreById(MY_REVIEW_ID)).willReturn(Optional.empty());
 
             assertErrorCode(() -> reviewService.deleteReply(MY_OWNER_ID, MY_REVIEW_ID),
-                    CommonErrorCode.COMMON_NOT_FOUND);
+                    OwnerErrorCode.REVIEW_NOT_FOUND);
         }
     }
 
@@ -279,7 +282,7 @@ class ReviewServiceTest {
         ReflectionTestUtils.setField(entity, "id", id);
     }
 
-    private static void assertErrorCode(Runnable action, CommonErrorCode expected) {
+    private static void assertErrorCode(Runnable action, ErrorCode expected) {
         assertThatThrownBy(action::run)
                 .isInstanceOf(BusinessException.class)
                 .extracting("errorCode")

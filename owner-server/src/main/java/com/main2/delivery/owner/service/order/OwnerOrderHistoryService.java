@@ -13,7 +13,7 @@ import com.main2.delivery.owner.dto.order.OwnerPopularMenuDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
-import com.main2.delivery.owner.service.store.StoreService;
+import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -44,18 +44,31 @@ public class OwnerOrderHistoryService {
     private static final int MAX_PERIOD_DAYS = 31;
     private static final int MAX_PAGE_SIZE = 50;
     private static final int POPULAR_MENU_COUNT = 5;
-    // 매출로 치는 상태: 접수 이후 (Sprint 1은 배달 완료 단계가 없어 접수 기준)
-    private static final Set<OrderStatus> SALES = EnumSet.of(
+    // 매출 기준 (DUDU-87, 12-11 팀 확정): 배달 완료(DELIVERED) 주문의 메뉴 금액만 매출
+    // 인기 메뉴용: 접수 이후 주문 (매출이 아니라 "많이 주문된 메뉴"라서 진행 중 주문도 포함)
+    private static final Set<OrderStatus> ACCEPTED_AFTER = EnumSet.of(
             OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING, OrderStatus.DELIVERED);
+    // 진행 중: 아직 매출은 아니지만 "진행 중 n건 · ○원"으로 따로 보여 줌
+    private static final Set<OrderStatus> IN_PROGRESS = EnumSet.of(
+            OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING);
+    // 결제가 안 끝난 주문: 주문 수에도 넣지 않음
+    private static final Set<OrderStatus> UNPAID = EnumSet.of(OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_EXPIRED);
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
-    private final StoreService storeService;
+    private final StoreOwnershipChecker storeOwnershipChecker;
+    private final SettlementEstimator settlementEstimator;
+
+    // 기간 안 주문을 상태별로 나눠 담은 합계 (오늘 요약 계산용)
+    private record StatusTotals(long orderCount, long deliveredCount, long salesAmount,
+                                long inProgressCount, long inProgressAmount,
+                                long canceledCount, long rejectedCount) {
+    }
 
     // 1. 주문 내역 (기간·상태 필터 + 페이지, 최근 주문부터). 기간을 안 주면 오늘 포함 최근 7일
     public OwnerOrderHistoryResponseDto getHistory(Long ownerId, Long storeId, LocalDate from, LocalDate to,
                                                    String status, int page, int size) {
-        storeService.checkMyStore(ownerId, storeId);
+        storeOwnershipChecker.checkMyStore(ownerId, storeId);
         LocalDate end = to == null ? today() : to;
         LocalDate start = from == null ? end.minusDays(6) : from;
         if (start.isAfter(end) || ChronoUnit.DAYS.between(start, end) >= MAX_PERIOD_DAYS) {
@@ -85,61 +98,78 @@ public class OwnerOrderHistoryService {
     public OwnerOrderResponseDto getDetail(Long ownerId, Long orderId) {
         OrderEntity order = orderRepository.findById(orderId)
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.ORDER_NOT_FOUND));
-        if (order.getStore().getOwner() == null || !order.getStore().getOwner().getId().equals(ownerId)) {
+        if (!storeOwnershipChecker.isMine(order.getStore(), ownerId)) {
             throw new BusinessException(OwnerErrorCode.ORDER_NOT_OWNER);
         }
         return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId));
     }
 
-    // 3. 오늘 요약 (상태별 GROUP BY 로 주문 수·매출·취소·거절, 어제 같은 시각과 비교, 시간대별·인기 메뉴·평균 조리 시간)
+    // 3. 오늘 요약 (DUDU-87): 상태별 GROUP BY 한 번으로 주문 수·매출·진행 중·취소·거절을 구하고,
+    //    매출로 예상 입금액을 계산. 어제 같은 시각과 비교, 시간대별·인기 메뉴·평균 조리 시간
+    //    "오늘" = 주문 시각(created_at)이 오늘 0시 이상 ~ 내일 0시 미만 (23:59 주문은 오늘, 0:00 주문은 내일)
     public OwnerOrderTodaySummaryDto getTodaySummary(Long ownerId, Long storeId) {
-        storeService.checkMyStore(ownerId, storeId);
+        storeOwnershipChecker.checkMyStore(ownerId, storeId);
         LocalDateTime now = now();
         LocalDateTime start = now.toLocalDate().atStartOfDay();
         LocalDateTime end = start.plusDays(1);
-        // [주문 수, 매출, 취소, 거절]
-        long[] today = sumByStatus(storeId, start, end);
-        long[] yesterday = sumByStatus(storeId, start.minusDays(1), now.minusDays(1));
+        StatusTotals today = sumByStatus(storeId, start, end);
+        StatusTotals yesterday = sumByStatus(storeId, start.minusDays(1), now.minusDays(1));
 
         List<OwnerOrderHourlyDto> hourly = new ArrayList<>();
-        orderRepository.countByHour(storeId, start, end).forEach(row -> hourly.add(OwnerOrderHourlyDto.from(row)));
+        orderRepository.countByHour(storeId, start, end, UNPAID).forEach(row -> hourly.add(OwnerOrderHourlyDto.from(row)));
         hourly.sort(Comparator.comparingInt(OwnerOrderHourlyDto::getHour));
 
         List<OwnerPopularMenuDto> popularMenus = new ArrayList<>();
-        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, start, end, SALES);
+        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, start, end, ACCEPTED_AFTER);
         menuRows.stream().limit(POPULAR_MENU_COUNT).forEach(row -> popularMenus.add(OwnerPopularMenuDto.from(row)));
 
         return OwnerOrderTodaySummaryDto.builder()
                 .date(start.toLocalDate())
-                .orderCount(today[0])
-                .salesAmount(today[1])
-                .canceledCount(today[2])
-                .rejectedCount(today[3])
-                .yesterdayOrderCount(yesterday[0])
-                .yesterdaySalesAmount(yesterday[1])
+                .orderCount(today.orderCount())
+                .deliveredCount(today.deliveredCount())
+                .salesAmount(today.salesAmount())
+                .inProgressCount(today.inProgressCount())
+                .inProgressAmount(today.inProgressAmount())
+                .canceledCount(today.canceledCount())
+                .rejectedCount(today.rejectedCount())
+                .yesterdayOrderCount(yesterday.orderCount())
+                .yesterdaySalesAmount(yesterday.salesAmount())
+                // 점주 부담 할인은 아직 없어서 0 (쿠폰은 지환 작업 후 추가)
+                .settlement(settlementEstimator.estimate(today.salesAmount(), 0))
                 .avgCookMinutes(avgCookMinutes(orderRepository.findCookTimes(storeId, start, end)))
                 .hourly(hourly)
                 .popularMenus(popularMenus)
                 .build();
     }
 
-    // 기간 상태별 합계 → [주문 수, 매출(접수 이후 상태), 고객 취소 수, 점주 거절 수]
-    private long[] sumByStatus(Long storeId, LocalDateTime start, LocalDateTime end) {
-        long[] result = new long[4];
+    // 기간 상태별 합계를 매출 기준대로 나눠 담는다
+    // - 결제 대기·결제 만료: 어디에도 넣지 않음 (주문 수에서도 제외)
+    // - 배달 완료: 매출 / 진행 중: 따로 / 취소·거절: 건수만
+    private StatusTotals sumByStatus(Long storeId, LocalDateTime start, LocalDateTime end) {
+        long orderCount = 0, deliveredCount = 0, salesAmount = 0;
+        long inProgressCount = 0, inProgressAmount = 0, canceledCount = 0, rejectedCount = 0;
         for (Object[] row : orderRepository.sumByStatus(storeId, start, end)) {
             OrderStatus rowStatus = (OrderStatus) row[0];
             long count = ((Number) row[1]).longValue();
             long amount = row[2] == null ? 0 : ((Number) row[2]).longValue();
-            result[0] += count;
-            if (SALES.contains(rowStatus)) {
-                result[1] += amount;
+            if (UNPAID.contains(rowStatus)) {
+                continue;
+            }
+            orderCount += count;
+            if (rowStatus == OrderStatus.DELIVERED) {
+                deliveredCount += count;
+                salesAmount += amount;
+            } else if (IN_PROGRESS.contains(rowStatus)) {
+                inProgressCount += count;
+                inProgressAmount += amount;
             } else if (rowStatus == OrderStatus.CANCELED) {
-                result[2] = count;
+                canceledCount += count;
             } else if (rowStatus == OrderStatus.REJECTED) {
-                result[3] = count;
+                rejectedCount += count;
             }
         }
-        return result;
+        return new StatusTotals(orderCount, deliveredCount, salesAmount,
+                inProgressCount, inProgressAmount, canceledCount, rejectedCount);
     }
 
     // 접수 → 조리 완료 걸린 시간의 평균(분, 반올림). 조리 완료 주문이 없으면 null

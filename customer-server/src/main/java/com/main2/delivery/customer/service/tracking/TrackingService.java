@@ -10,14 +10,19 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.core.entity.DeliveryEntity;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.event.RobotLocation;
 import com.main2.delivery.customer.dto.tracking.OrderStatusMessage;
 import com.main2.delivery.customer.dto.tracking.TrackingResponse;
 import com.main2.delivery.customer.exception.OrderErrorCode;
+import com.main2.delivery.customer.repository.delivery.DeliveryRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
+import com.main2.delivery.customer.repository.tracking.RobotLocationCache;
 import com.main2.delivery.customer.repository.tracking.SseEmitterRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
+import com.main2.delivery.customer.service.eta.EtaCorrectionService;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -28,18 +33,25 @@ import lombok.extern.slf4j.Slf4j;
 public class TrackingService {
     private static final long TIMEOUT_MS = 30 * 60 * 1000L; // 연결 유지 30분 (끊기면 앱이 다시 구독)
     private static final String EVENT_NAME = "order-status";
+    private static final String ROBOT_EVENT_NAME = "robot-location";
     // 더 이상 바뀌지 않는 상태 -> 보내고 연결 정리
     private static final Set<OrderStatus> FINISHED = EnumSet.of(OrderStatus.DELIVERED, OrderStatus.REJECTED, OrderStatus.CANCELED);
     
     private final OrderRepository orderRepository;
     private final TrackingRedisRepository trackingRedisRepository;
     private final SseEmitterRepository sseEmitterRepository;
+    private final DeliveryRepository deliveryRepository;
+    private final RobotLocationCache robotLocationCache;
+    private final EtaCorrectionService etaCorrectionService;
 
-    // [1] 현재 추적 정보 (추적 화면 진입 시 한 번)
-    @Transactional (readOnly = true)
+    // [1] 현재 추적 정보 (추적 화면 진입 시 + 앱이 3초마다). 배달·로봇은 배달 서버가 쓴 테이블을 읽기만
+    // 로봇 위치는 DB가 아니라 Redis로 받아 둔 실시간 위치 우선 (#37)
+    @Transactional(readOnly = true)
     public TrackingResponse getTracking(Long userId, Long orderId){
         OrderEntity order = findMyOrder(userId, orderId);
-        return new TrackingResponse(order, trackingRedisRepository.findEstimatedReadyAt(orderId));
+        DeliveryEntity delivery = deliveryRepository.findByOrderId(orderId).orElse(null);
+        return new TrackingResponse(order, trackingRedisRepository.findEstimatedReadyAt(orderId), delivery,
+                robotLocationCache.find(orderId));
     }
 
     // [2] SSE 구독. 연결 직후 현재 상태를 한번 보내 재연결해도 화면이 일치하게
@@ -56,9 +68,9 @@ public class TrackingService {
         }
 
         sseEmitterRepository.add(orderId, emitter);
-        emitter.onCompletion(()-> sseEmitterRepository.remove(orderId, emitter));   // 정상 종료
-        emitter.onTimeout(emitter::complete);                                       // 30분 -> 종료
-        emitter.onError(e -> sseEmitterRepository.remove(orderId, emitter));        // 앱이 끊음
+        emitter.onCompletion(() -> sseEmitterRepository.remove(orderId, emitter));  // 정상 종료
+        emitter.onTimeout(() -> emitter.complete());                                 // 30분 -> 종료
+        emitter.onError(e -> sseEmitterRepository.remove(orderId, emitter));         // 앱이 끊음
 
         send(emitter, current);
         return emitter;
@@ -73,8 +85,23 @@ public class TrackingService {
             }
         }
         if(FINISHED.contains(OrderStatus.valueOf(message.getStatus()))){
-            sseEmitterRepository.findByOrderId(orderId).forEach(SseEmitter::complete);
+            sseEmitterRepository.findByOrderId(orderId).forEach(emitter -> emitter.complete());
             sseEmitterRepository.removeAll(orderId);
+            robotLocationCache.remove(orderId);   // 끝난 주문의 로봇 위치도 정리
+        }
+    }
+
+    // [5] 로봇 위치 (배달 서버 -> Redis Pub/Sub, #37). 1초마다 오므로 보관 + 보내기만 하고, 끊긴 연결만 정리
+    public void pushRobotLocation(RobotLocation location){
+        location = etaCorrectionService.apply(location);    // 남은 시간 x 가게 보정값
+        robotLocationCache.save(location);   // GET /tracking(앱 3초 폴링)용
+        Long orderId = location.orderId();
+        for (SseEmitter emitter : sseEmitterRepository.findByOrderId(orderId)){
+            try{
+                emitter.send(SseEmitter.event().name(ROBOT_EVENT_NAME).data(location));
+            } catch(IOException | IllegalStateException e) {
+                sseEmitterRepository.remove(orderId, emitter);
+            }
         }
     }
 

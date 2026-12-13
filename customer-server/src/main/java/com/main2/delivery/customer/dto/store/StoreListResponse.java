@@ -1,6 +1,7 @@
 package com.main2.delivery.customer.dto.store;
 
 import com.main2.delivery.core.entity.StoreEntity;
+import com.main2.delivery.customer.service.deliveryfee.DeliveryFeeQuote;
 
 import lombok.Getter;
 import lombok.Setter;
@@ -14,6 +15,8 @@ public class StoreListResponse {
     private int minOrderAmount;
     private int deliveryFee;
     private String status;
+    private int baseDeliveryFee;    // 가게 기본 배달팁 (DUDU-62)
+    private String surgeLevel;      // DISCOUNT / NORMAL / SURGE / NO_ROBOT
 
     @Setter
     private double ratingAvg;
@@ -33,6 +36,16 @@ public class StoreListResponse {
         this.minOrderAmount = store.getMinOrderAmount();
         this.deliveryFee = store.getDeliveryFee();
         this.status = store.getStatus();
+        this.baseDeliveryFee = store.getDeliveryFee();
+        this.surgeLevel = "NORMAL";
     }
 
+    // 동적 배달팁 반영 (계산 못 했으면 기본 배달팁 그대로)
+    public void applyDeliveryFee(DeliveryFeeQuote quote) {
+        if (quote == null) {
+            return;
+        }
+        this.deliveryFee = quote.fee();
+        this.surgeLevel = quote.level().name();
+    }
 }
