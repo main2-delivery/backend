@@ -173,4 +173,14 @@ public class IngredientRepository {
 
         jdbcClient.sql(sql).params(stock, ingredientId).update();
     }
+
+    // [목적] 입고·차감처럼 변화량을 받는 작업: 읽지 않고 DB 안에서 바로 더함 (원자적 UPDATE)
+    //        이 행은 커밋까지 잠기므로, 바로 이어서 findStockForUpdate 로 바뀐 수량을 읽을 수 있음
+    //        바뀐 행 수 0 이면 없거나 삭제된 재료
+    public int addStock(Long ingredientId, long delta){
+        String sql = "UPDATE " + TenantContext.table("ingredient")
+                    + " SET stock = stock + ? WHERE ingredient_id = ? AND deleted_at IS NULL";
+
+        return jdbcClient.sql(sql).params(delta, ingredientId).update();
+    }
 }

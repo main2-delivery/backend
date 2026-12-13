@@ -22,4 +22,9 @@ public record StockLedgerEntry(
     public static StockLedgerEntry adjust(Long ingredientId, long delta, long stockAfter, AdjustReason reason){
         return new StockLedgerEntry(ingredientId, LedgerType.ADJUST, delta, stockAfter, reason, null, null);
     }
+
+    // [목적] 입고: 받은 양만큼 + , 어느 입고(송장)인지
+    public static StockLedgerEntry inbound(Long ingredientId, long quantity, long stockAfter, Long inboundId){
+        return new StockLedgerEntry(ingredientId, LedgerType.INBOUND, quantity, stockAfter, null, inboundId, null);
+    }
 }
