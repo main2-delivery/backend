@@ -32,20 +32,24 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
                                           @Param("end") LocalDateTime end,
                                           Pageable pageable);
 
-    // 기간 안 상태별 주문 수·금액 합계 (한 번의 GROUP BY 로 오늘 요약 계산) → [상태, 주문 수, 금액 합계]
-    @Query("select o.status, count(o), sum(o.totalPrice) from OrderEntity o"
+    // 기간 안 상태별 주문 수·메뉴 금액 합계 (한 번의 GROUP BY 로 오늘 요약 계산) → [상태, 주문 수, 메뉴 금액 합계]
+    // 매출은 메뉴 금액(menuAmount) 기준. 배달팁·쿠폰 할인이 섞인 totalPrice 는 쓰지 않음 (DUDU-87)
+    @Query("select o.status, count(o), sum(o.menuAmount) from OrderEntity o"
             + " where o.store.id = :storeId and o.createdAt >= :start and o.createdAt < :end group by o.status")
     List<Object[]> sumByStatus(@Param("storeId") Long storeId,
                                @Param("start") LocalDateTime start,
                                @Param("end") LocalDateTime end);
 
-    // 기간 안 시간대별 주문 수 → [시(0~23), 주문 수]
+    // 기간 안 시간대별 주문 수 → [시(0~23), 주문 수]. 결제가 안 끝난 주문(excluded)은 세지 않음 (DUDU-87)
     @Query("select extract(hour from o.createdAt), count(o) from OrderEntity o"
             + " where o.store.id = :storeId and o.createdAt >= :start and o.createdAt < :end"
+            + " and o.status not in :excluded"
             + " group by extract(hour from o.createdAt)")
     List<Object[]> countByHour(@Param("storeId") Long storeId,
                                @Param("start") LocalDateTime start,
-                               @Param("end") LocalDateTime end);
+                               @Param("end") LocalDateTime end,
+                               @Param("excluded") Collection<OrderStatus> excluded);
+
 
     // 기간 안 조리 완료된 주문의 접수·조리 완료 시각 → [acceptedAt, cookedAt] (평균 조리 시간 계산용)
     @Query("select o.acceptedAt, o.cookedAt from OrderEntity o"

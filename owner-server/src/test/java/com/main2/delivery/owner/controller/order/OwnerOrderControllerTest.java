@@ -5,6 +5,7 @@ import com.main2.delivery.common.security.SecurityConfig;
 import com.main2.delivery.owner.dto.order.OrderStatusResponseDto;
 import com.main2.delivery.owner.dto.order.OwnerOrderHistoryResponseDto;
 import com.main2.delivery.owner.dto.order.OwnerOrderTodaySummaryDto;
+import com.main2.delivery.owner.dto.order.OwnerSettlementEstimateDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.service.order.OwnerOrderHistoryService;
 import com.main2.delivery.owner.service.order.OwnerOrderService;
@@ -108,12 +109,19 @@ class OwnerOrderControllerTest {
     @DisplayName("오늘 요약: 주문 수·매출·취소·거절 수를 돌려준다")
     void todaySummary() throws Exception {
         given(ownerOrderHistoryService.getTodaySummary(1L, 20L)).willReturn(OwnerOrderTodaySummaryDto.builder()
-                .orderCount(12).salesAmount(340000).canceledCount(1).rejectedCount(2).build());
+                .orderCount(12).deliveredCount(8).salesAmount(120000).inProgressCount(3).inProgressAmount(45000)
+                .canceledCount(1).rejectedCount(2)
+                .settlement(OwnerSettlementEstimateDto.builder().commissionFee(8160).paymentFee(3600).vat(1176)
+                        .expectedPayout(107064).build())
+                .build());
 
         mockMvc.perform(asOwner(get("/api/owner/stores/20/orders/summary/today")))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.orderCount").value(12))
-                .andExpect(jsonPath("$.data.salesAmount").value(340000))
+                .andExpect(jsonPath("$.data.salesAmount").value(120000))
+                .andExpect(jsonPath("$.data.deliveredCount").value(8))
+                .andExpect(jsonPath("$.data.inProgressAmount").value(45000))
+                .andExpect(jsonPath("$.data.settlement.expectedPayout").value(107064))
                 .andExpect(jsonPath("$.data.canceledCount").value(1));
     }
 
