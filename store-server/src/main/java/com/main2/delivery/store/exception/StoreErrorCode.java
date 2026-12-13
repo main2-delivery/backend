@@ -33,7 +33,15 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 없는 항목 번호를 삭제하려 함 (이미 삭제했거나 다른 매장 번호) → 404
     CUSTOM_COLUMN_NOT_FOUND(HttpStatus.NOT_FOUND, "항목을 찾을 수 없습니다."),
     // [목적] 정의는 지웠는데 DROP(컬럼 삭제)이 실패함 → 정의를 다시 넣고 500
-    CUSTOM_COLUMN_DELETE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "항목을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    CUSTOM_COLUMN_DELETE_FAILED(HttpStatus.INTERNAL_SERVER_ERROR, "항목을 삭제하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    // [목적] 없는 거래처이거나 이미 삭제된 거래처 → 404
+    SUPPLIER_NOT_FOUND(HttpStatus.NOT_FOUND, "거래처를 찾을 수 없습니다."),
+    // [목적] 사용 중인 거래처와 이름이 겹침 (uk_supplier_active_name) → 409
+    SUPPLIER_ALREADY_EXISTS(HttpStatus.CONFLICT, "같은 이름의 거래처가 이미 있습니다."),
+    // [목적] 없는 재료-거래처 연결 → 404
+    INGREDIENT_SUPPLIER_NOT_FOUND(HttpStatus.NOT_FOUND, "재료-거래처 연결을 찾을 수 없습니다."),
+    // [목적] 이 재료는 이미 이 거래처와 연결돼 있음 (uk_ingredient_supplier) → 409
+    INGREDIENT_SUPPLIER_ALREADY_EXISTS(HttpStatus.CONFLICT, "이 재료는 이미 이 거래처와 연결돼 있습니다.");
 
     private final HttpStatus status;
     private final String message;
