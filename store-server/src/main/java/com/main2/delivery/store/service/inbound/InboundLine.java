@@ -4,6 +4,7 @@ package com.main2.delivery.store.service.inbound;
 public record InboundLine(
     Long ingredientId,
     long quantity,
-    long amount
+    long amount,
+    Long purchaseOrderItemId    // 발주서 입고만, 직접 입고는 null
 ) {
 }

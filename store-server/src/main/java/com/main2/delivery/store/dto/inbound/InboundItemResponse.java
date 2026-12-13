@@ -13,12 +13,13 @@ public record InboundItemResponse(
     String unit,
     long quantity,
     long amount,
-    BigDecimal unitPrice
+    BigDecimal unitPrice,
+    Long purchaseOrderItemId
 ) {
     public static InboundItemResponse from(InboundItemRow row){
         BigDecimal unitPrice = BigDecimal.valueOf(row.amount())
                 .divide(BigDecimal.valueOf(row.quantity()), 2, RoundingMode.HALF_UP);
         return new InboundItemResponse(row.inboundItemId(), row.ingredientId(), row.ingredientName(), row.unit(),
-                row.quantity(), row.amount(), unitPrice);
+                row.quantity(), row.amount(), unitPrice, row.purchaseOrderItemId());
     }
 }

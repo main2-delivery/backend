@@ -7,6 +7,7 @@ public record InboundRow(
     Long inboundId,
     Long supplierId,
     String supplierName,
+    Long purchaseOrderId,       // 발주서로 받은 입고면 번호, 직접 입고는 null
     long totalAmount,
     int itemCount,
     String memo,

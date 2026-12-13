@@ -7,6 +7,7 @@ public record InboundItemRow(
     String ingredientName,
     String unit,
     long quantity,
-    long amount
+    long amount,
+    Long purchaseOrderItemId
 ) {
 }

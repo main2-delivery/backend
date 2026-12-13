@@ -11,6 +11,7 @@ public record InboundResponse(
     Long inboundId,
     Long supplierId,
     String supplierName,
+    Long purchaseOrderId,
     long totalAmount,
     String memo,
     LocalDateTime receivedAt,
@@ -18,7 +19,7 @@ public record InboundResponse(
     List<InboundItemResponse> items
 ) {
     public static InboundResponse of(InboundRow row, List<InboundItemRow> items){
-        return new InboundResponse(row.inboundId(), row.supplierId(), row.supplierName(), row.totalAmount(),
+        return new InboundResponse(row.inboundId(), row.supplierId(), row.supplierName(), row.purchaseOrderId(), row.totalAmount(),
                 row.memo(), row.receivedAt(), row.createdAt(),
                 items.stream().map(InboundItemResponse::from).toList());
     }

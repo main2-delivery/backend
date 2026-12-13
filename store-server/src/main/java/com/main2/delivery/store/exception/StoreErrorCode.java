@@ -45,7 +45,15 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 없는 입고 번호 → 404
     INBOUND_NOT_FOUND(HttpStatus.NOT_FOUND, "입고 기록을 찾을 수 없습니다."),
     // [목적] 한 번의 입고·발주에 같은 재료가 두 줄 → 400 (한 줄로 합쳐서 보내야 함)
-    ITEM_INGREDIENT_DUPLICATED(HttpStatus.BAD_REQUEST, "같은 재료가 두 번 들어 있습니다.");
+    ITEM_INGREDIENT_DUPLICATED(HttpStatus.BAD_REQUEST, "같은 재료가 두 번 들어 있습니다."),
+    // [목적] 없는 발주서 → 404
+    PURCHASE_ORDER_NOT_FOUND(HttpStatus.NOT_FOUND, "발주서를 찾을 수 없습니다."),
+    // [목적] 지금 상태에서 할 수 없는 일 (확정된 발주서 수정, 입고가 시작된 발주서 취소 등) → 409
+    PURCHASE_ORDER_INVALID_STATUS(HttpStatus.CONFLICT, "지금 발주서 상태에서는 할 수 없습니다."),
+    // [목적] 발주 품목 재료가 그 거래처와 연결돼 있지 않음 (포장·가격을 알 수 없음) → 400
+    PURCHASE_ORDER_ITEM_NOT_SUPPLIED(HttpStatus.BAD_REQUEST, "이 거래처에서 사는 재료가 아닙니다."),
+    // [목적] 입고 요청의 품목 번호가 이 발주서의 품목이 아님 → 400
+    PURCHASE_ORDER_ITEM_MISMATCH(HttpStatus.BAD_REQUEST, "이 발주서의 품목이 아닙니다.");
 
     private final HttpStatus status;
     private final String message;

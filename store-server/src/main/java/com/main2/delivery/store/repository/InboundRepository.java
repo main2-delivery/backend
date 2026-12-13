@@ -24,6 +24,7 @@ public class InboundRepository {
             rs.getLong("inbound_id"),
             rs.getObject("supplier_id", Long.class),     // NULL 이면 null (getLong 은 0 이 됨)
             rs.getString("supplier_name"),
+            rs.getObject("purchase_order_id", Long.class),
             rs.getLong("total_amount"),
             rs.getInt("item_count"),
             rs.getString("memo"),
@@ -36,30 +37,31 @@ public class InboundRepository {
             rs.getString("name"),
             rs.getString("unit"),
             rs.getLong("quantity"),
-            rs.getLong("amount"));
+            rs.getLong("amount"),
+            rs.getObject("purchase_order_item_id", Long.class));
 
     // [목적] 입고 + 거래처 이름 (거래처 없이 산 것도 나오게 LEFT JOIN) + 품목 수
     private String selectJoined(){
-        return "SELECT b.inbound_id, b.supplier_id, p.name AS supplier_name, b.total_amount, b.memo,"
+        return "SELECT b.inbound_id, b.supplier_id, p.name AS supplier_name, b.purchase_order_id, b.total_amount, b.memo,"
                 + " b.received_at, b.created_at,"
                 + " (SELECT COUNT(*) FROM " + TenantContext.table("inbound_item") + " t WHERE t.inbound_id = b.inbound_id) AS item_count"
                 + " FROM " + TenantContext.table("inbound") + " b"
                 + " LEFT JOIN " + TenantContext.table("supplier") + " p ON p.supplier_id = b.supplier_id";
     }
 
-    public Long save(Long supplierId, long totalAmount, String memo, LocalDateTime receivedAt){
+    public Long save(Long supplierId, Long purchaseOrderId, long totalAmount, String memo, LocalDateTime receivedAt){
         String sql = "INSERT INTO " + TenantContext.table("inbound")
-                + " (supplier_id, total_amount, memo, received_at) VALUES (?, ?, ?, ?)";
+                + " (supplier_id, purchase_order_id, total_amount, memo, received_at) VALUES (?, ?, ?, ?, ?)";
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbcClient.sql(sql).params(supplierId, totalAmount, memo, receivedAt).update(keyHolder, "inbound_id");
+        jdbcClient.sql(sql).params(supplierId, purchaseOrderId, totalAmount, memo, receivedAt).update(keyHolder, "inbound_id");
         return keyHolder.getKey().longValue();
     }
 
-    public void saveItem(Long inboundId, Long ingredientId, long quantity, long amount){
+    public void saveItem(Long inboundId, Long ingredientId, long quantity, long amount, Long purchaseOrderItemId){
         String sql = "INSERT INTO " + TenantContext.table("inbound_item")
-                + " (inbound_id, ingredient_id, quantity, amount) VALUES (?, ?, ?, ?)";
-        jdbcClient.sql(sql).params(inboundId, ingredientId, quantity, amount).update();
+                + " (inbound_id, ingredient_id, quantity, amount, purchase_order_item_id) VALUES (?, ?, ?, ?, ?)";
+        jdbcClient.sql(sql).params(inboundId, ingredientId, quantity, amount, purchaseOrderItemId).update();
     }
 
     public Optional<InboundRow> findById(Long inboundId){
@@ -69,11 +71,17 @@ public class InboundRepository {
 
     // [목적] 품목들 (삭제된 재료도 이름과 함께)
     public List<InboundItemRow> findItems(Long inboundId){
-        String sql = "SELECT t.inbound_item_id, t.ingredient_id, i.name, i.unit, t.quantity, t.amount"
+        String sql = "SELECT t.inbound_item_id, t.ingredient_id, i.name, i.unit, t.quantity, t.amount, t.purchase_order_item_id"
                 + " FROM " + TenantContext.table("inbound_item") + " t"
                 + " JOIN " + TenantContext.table("ingredient") + " i ON i.ingredient_id = t.ingredient_id"
                 + " WHERE t.inbound_id = ? ORDER BY t.inbound_item_id";
         return jdbcClient.sql(sql).param(inboundId).query(ITEM_MAPPER).list();
+    }
+
+    // [목적] 이 발주서로 받은 입고들 (발주서 상세에서 "언제 얼마나 받았나")
+    public List<InboundRow> findByPurchaseOrder(Long purchaseOrderId){
+        String sql = selectJoined() + " WHERE b.purchase_order_id = ? ORDER BY b.inbound_id";
+        return jdbcClient.sql(sql).param(purchaseOrderId).query(ROW_MAPPER).list();
     }
 
     // [목적] 입고 목록 (최신 기록순, 커서 페이징). 원장 조회와 같은 방식

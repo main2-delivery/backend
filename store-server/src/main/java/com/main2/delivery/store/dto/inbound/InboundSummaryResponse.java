@@ -9,6 +9,7 @@ public record InboundSummaryResponse(
     Long inboundId,
     Long supplierId,
     String supplierName,
+    Long purchaseOrderId,
     long totalAmount,
     int itemCount,
     String memo,
@@ -16,7 +17,7 @@ public record InboundSummaryResponse(
     LocalDateTime createdAt
 ) {
     public static InboundSummaryResponse from(InboundRow row){
-        return new InboundSummaryResponse(row.inboundId(), row.supplierId(), row.supplierName(), row.totalAmount(),
+        return new InboundSummaryResponse(row.inboundId(), row.supplierId(), row.supplierName(), row.purchaseOrderId(), row.totalAmount(),
                 row.itemCount(), row.memo(), row.receivedAt(), row.createdAt());
     }
 }

@@ -68,9 +68,9 @@ public class IngredientSupplierRepository {
         return jdbcClient.sql(sql).param(supplierId).query(ROW_MAPPER).list();
     }
 
-    // [목적] 발주서 품목: 이 재료를 이 거래처에서 사는 조건 (포장·가격)
+    // [목적] 발주서 품목: 이 재료를 이 거래처에서 사는 조건 (포장·가격). 삭제된 재료는 발주할 수 없으므로 뺌
     public Optional<IngredientSupplierRow> findByIngredientAndSupplier(Long ingredientId, Long supplierId){
-        String sql = selectJoined() + " WHERE s.ingredient_id = ? AND s.supplier_id = ?";
+        String sql = selectJoined() + " WHERE s.ingredient_id = ? AND s.supplier_id = ? AND i.deleted_at IS NULL";
         return jdbcClient.sql(sql).params(ingredientId, supplierId).query(ROW_MAPPER).optional();
     }
 

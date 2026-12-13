@@ -42,21 +42,22 @@ public class InboundService {
             throw new BusinessException(StoreErrorCode.SUPPLIER_NOT_FOUND);
         }
         List<InboundLine> lines = req.items().stream()
-                .map(it -> new InboundLine(it.ingredientId(), it.quantity(), it.amount()))
+                .map(it -> new InboundLine(it.ingredientId(), it.quantity(), it.amount(), null))
                 .toList();
 
-        Long inboundId = record(req.supplierId(), req.receivedAt(), blankToNull(req.memo()), lines);
+        Long inboundId = record(req.supplierId(), null, req.receivedAt(), blankToNull(req.memo()), lines);
         return getInbound(inboundId);
     }
 
     // [목적] 입고 처리 본체 (직접 입고·발주서 입고 공통). 반드시 호출하는 쪽 트랜잭션 안에서 부른다
+    //   purchaseOrderId : 발주서로 받은 입고면 그 번호, 직접 입고는 null
     //   1. 같은 재료 두 줄이면 400
     //   2. 송장(inbound) 저장, 합계 = 품목 금액 합
     //   3. 재료 번호 순으로: 재고 += 수량 (원자적 UPDATE) → 바뀐 수량 읽기 → 품목 저장 → 원장 INBOUND
     //      번호 순으로 잠그는 이유: 두 입고가 같은 재료들을 서로 다른 순서로 잠그면 서로 기다리다 데드락
     //   하나라도 실패하면(삭제된 재료 등) 예외 → 트랜잭션 전체 롤백 (재고·원장·송장 모두 없던 일)
     @Transactional
-    public Long record(Long supplierId, LocalDateTime receivedAt, String memo, List<InboundLine> lines){
+    public Long record(Long supplierId, Long purchaseOrderId, LocalDateTime receivedAt, String memo, List<InboundLine> lines){
         Set<Long> seen = new HashSet<>();
         for (InboundLine line : lines){
             if (!seen.add(line.ingredientId())){
@@ -65,7 +66,7 @@ public class InboundService {
         }
 
         long total = lines.stream().mapToLong(InboundLine::amount).reduce(0L, Math::addExact);
-        Long inboundId = inboundRepository.save(supplierId, total, memo,
+        Long inboundId = inboundRepository.save(supplierId, purchaseOrderId, total, memo,
                 receivedAt == null ? LocalDateTime.now() : receivedAt);
 
         List<InboundLine> sorted = lines.stream().sorted(Comparator.comparing(InboundLine::ingredientId)).toList();
@@ -76,7 +77,7 @@ public class InboundService {
             long stockAfter = ingredientRepository.findStockForUpdate(line.ingredientId())
                     .orElseThrow(() -> new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND));
 
-            inboundRepository.saveItem(inboundId, line.ingredientId(), line.quantity(), line.amount());
+            inboundRepository.saveItem(inboundId, line.ingredientId(), line.quantity(), line.amount(), line.purchaseOrderItemId());
             stockLedgerRepository.insert(StockLedgerEntry.inbound(line.ingredientId(), line.quantity(), stockAfter, inboundId));
         }
         return inboundId;
