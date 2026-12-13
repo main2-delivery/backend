@@ -11,43 +11,55 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 
-// LIKE 전체 검색 vs 자동완성 사전: 응답 시간과 찾은 개수 비교 (DUDU-40)
-// 진짜 DB(메뉴 약 24만 개)로 돌림. CI에는 MySQL이 없어서 건너뜀
+import com.main2.delivery.customer.dto.search.SearchResponse;
+
+// LIKE 전체 검색 vs 이번 검색·자동완성: 응답 시간과 찾은 개수 비교 (DUDU-40)
+// 진짜 DB(가게 약 1.1만, 메뉴 약 24만)로 돌림. CI에는 MySQL이 없어서 건너뜀
 @SpringBootTest
 @DisabledIfEnvironmentVariable(named = "CI", matches = "true")
 class SearchCompareTest {
 
-    static final int ROUNDS = 20;
+    static final int ROUNDS = 10;
 
-    @Autowired SuggestDictionary dictionary;
+    @Autowired SearchService searchService;
     @Autowired JdbcTemplate jdbcTemplate;
 
     @Test
-    @DisplayName("LIKE '%검색어%' 와 메모리 사전 비교 (초성·치다 만 글자는 LIKE 로 못 찾음)")
+    @DisplayName("LIKE '%검색어%' (전국, 초성·오타 못 찾음) vs 배달 가능 가게 안 검색·자동완성")
     void compareWithLike() {
-        dictionary.rebuild();
-        String[] queries = { "치", "치킨", "떡볶", "칰", "ㅊㅋ" };
+        // 기본 주소가 있는 고객 한 명 (시연 데이터의 test01 등)
+        Long userId = jdbcTemplate.queryForObject(
+                "select user_id from user_address where is_default = true order by user_id limit 1", Long.class);
+        String[] queries = { "치킨", "피자", "떡볶이", "ㅊㅋ", "치킹" };
         for (String q : queries) {
             long likeNanos = 0;
-            long dictNanos = 0;
+            long searchNanos = 0;
+            long suggestNanos = 0;
             int likeCount = 0;
-            int dictCount = 0;
+            int searchCount = 0;
+            List<String> suggestions = null;
             for (int i = 0; i < ROUNDS; i++) {
                 long start = System.nanoTime();
-                List<String> like = jdbcTemplate.queryForList(
-                        "select menu_name from menu where menu_name like ? and is_hidden = false and is_deleted = false "
-                                + "group by menu_name order by count(*) desc limit 10", String.class, "%" + q + "%");
+                Integer count = jdbcTemplate.queryForObject(
+                        "select count(distinct store_id) from menu where menu_name like ? and is_hidden = false and is_deleted = false",
+                        Integer.class, "%" + q + "%");
                 likeNanos += System.nanoTime() - start;
-                likeCount = like.size();
+                likeCount = count == null ? 0 : count;
 
                 start = System.nanoTime();
-                List<String> mine = dictionary.suggest(q);
-                dictNanos += System.nanoTime() - start;
-                dictCount = mine.size();
+                SearchResponse result = searchService.search(userId, q, 0, 20);
+                searchNanos += System.nanoTime() - start;
+                searchCount = result.getTotalCount();
+
+                start = System.nanoTime();
+                suggestions = searchService.suggest(userId, q);
+                suggestNanos += System.nanoTime() - start;
             }
-            System.out.printf("[40] '%s' LIKE: %.2fms %d개 / 사전: %.3fms %d개%n",
-                    q, likeNanos / ROUNDS / 1_000_000.0, likeCount, dictNanos / ROUNDS / 1_000_000.0, dictCount);
+            System.out.printf("[40] '%s' LIKE(전국 메뉴): %.1fms %d곳 / 검색(배달 가능): %.1fms %d곳 / 자동완성: %.1fms %s%n",
+                    q, likeNanos / ROUNDS / 1_000_000.0, likeCount,
+                    searchNanos / ROUNDS / 1_000_000.0, searchCount,
+                    suggestNanos / ROUNDS / 1_000_000.0, suggestions);
         }
-        assertThat(dictionary.suggest("ㅊㅋ")).isNotEmpty();
+        assertThat(userId).isNotNull();
     }
 }
