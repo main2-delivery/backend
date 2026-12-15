@@ -32,6 +32,21 @@ spring:
     redis:
       host: ${REDIS_HOST:localhost}
       port: ${REDIS_PORT:6379}
+  # 서버 간 주문 이벤트 (#57). ddip.mq.enabled=true 일 때만 실제로 씀
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:ddip}
+    password: ${RABBITMQ_PASSWORD:ddip}
+    listener:
+      simple:
+        default-requeue-rejected: false   # 실패한 메시지를 큐에 다시 넣지 않음 (무한 반복 방지) → DLQ로
+        retry:
+          enabled: true
+          max-retries: 2                  # 처음 1번 + 재시도 2번 = 총 3번 시도
+          initial-interval: 1s            # 1초 → 2초 간격
+          multiplier: 2
+          max-interval: 5s
 
 internal:
   api-key: ${INTERNAL_API_KEY:local-internal-key}
@@ -53,6 +68,9 @@ management:
     web:
       exposure:
         include: health,info,prometheus
+  health:
+    rabbit:
+      enabled: ${MQ_ENABLED:false}   # (#57) MQ를 안 쓸 땐 RabbitMQ가 없어도 health UP
   metrics:
     tags:
       application: ${spring.application.name}
@@ -75,3 +93,5 @@ ddip:
     commission-rate: 0.068   # 중개수수료 6.8%
     payment-fee-rate: 0.03   # 결제수수료 3.0%
     vat-rate: 0.10           # 수수료에 붙는 부가세 10%
+  mq:
+    enabled: ${MQ_ENABLED:false}   # (#57) true: RabbitMQ로 이벤트 / false: 지금처럼 REST
