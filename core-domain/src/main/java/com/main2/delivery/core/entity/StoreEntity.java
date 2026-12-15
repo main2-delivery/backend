@@ -1,5 +1,6 @@
 package com.main2.delivery.core.entity;
 
+import com.main2.delivery.core.geo.GeoHash;
 import jakarta.persistence.*;
 import lombok.AccessLevel;
 import lombok.Builder;
@@ -57,6 +58,10 @@ public class StoreEntity extends BaseTimeEntity {
     @Setter
     @Column(nullable = false, precision = 10, scale = 7)
     private BigDecimal lng;
+
+    // 좌표의 6글자 칸 이름 (V15, DUDU-38). 직접 넣지 않고 저장할 때 lat·lng 로 자동 계산
+    @Column(length = 6)
+    private String geohash;
 
     @Setter
     @Column(name = "min_order_amount", nullable = false)
@@ -126,5 +131,15 @@ public class StoreEntity extends BaseTimeEntity {
         this.openTime = openTime;
         this.closeTime = closeTime;
         this.imageUrl = imageUrl;
+    }
+
+    // INSERT·UPDATE 직전에 JPA 가 자동 호출 → 좌표가 바뀌면 칸 이름도 같이 바뀜
+    @PrePersist
+    @PreUpdate
+    private void updateGeohash() {
+        if (lat == null || lng == null) {
+            return;
+        }
+        this.geohash = GeoHash.encode(lat.doubleValue(), lng.doubleValue(), GeoHash.STORE_PRECISION);
     }
 }

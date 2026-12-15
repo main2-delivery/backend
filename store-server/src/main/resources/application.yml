@@ -18,6 +18,21 @@ spring:
   flyway:
     enabled: true
     locations: classpath:db/migration/common
+  # 서버 간 주문 이벤트 (#57). ddip.mq.enabled=true 일 때만 실제로 씀 (재고 차감·복원 DUDU-107)
+  rabbitmq:
+    host: ${RABBITMQ_HOST:localhost}
+    port: ${RABBITMQ_PORT:5672}
+    username: ${RABBITMQ_USERNAME:ddip}
+    password: ${RABBITMQ_PASSWORD:ddip}
+    listener:
+      simple:
+        default-requeue-rejected: false   # 실패한 메시지를 큐에 다시 넣지 않음 (무한 반복 방지) → DLQ로
+        retry:
+          enabled: true
+          max-retries: 2                  # 처음 1번 + 재시도 2번 = 총 3번 시도
+          initial-interval: 1s            # 1초 → 2초 간격
+          multiplier: 2
+          max-interval: 5s
 # [목적] 서버 간 호출 설정
 #  api-key: owner-server 에 보낼 공유 키 (.env INTERNAL_API_KEY, 모든 서버가 같은 값)
 #  owner-base-url: 가게 주인을 물어볼 owner-server 주소
@@ -30,6 +45,9 @@ management:
     web:
       exposure:
         include: health,info,prometheus
+  health:
+    rabbit:
+      enabled: ${MQ_ENABLED:false}   # (#57) MQ를 안 쓸 땐 RabbitMQ가 없어도 health UP
   metrics:
     tags:
       application: ${spring.application.name}
@@ -45,3 +63,5 @@ ddip:
     secret: ${OWNER_JWT_SECRET:local-owner-jwt-secret-0123456789-abcdefgh}
     access-ttl: 30m     # 발급하지 않으므로 실제로 쓰이진 않음. 생성자 때문에 owner-server와 같은 값
     refresh-ttl: 7d
+  mq:
+    enabled: ${MQ_ENABLED:false}   # (#57) true: RabbitMQ로 이벤트 / false: 지금처럼 REST
