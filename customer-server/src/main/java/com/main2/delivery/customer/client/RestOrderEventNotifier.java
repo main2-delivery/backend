@@ -3,6 +3,7 @@ package com.main2.delivery.customer.client;
 import java.time.Duration;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -12,10 +13,10 @@ import com.main2.delivery.core.event.OrderEventNotifier;
 
 import lombok.extern.slf4j.Slf4j;
 
-// 고객 서버 → 업주 서버 주문 이벤트 (Sprint 1: REST / Sprint 2(#57): RabbitMQ 구현체로 교체)
-// 서비스·리스너는 OrderEventNotifier 인터페이스만 앎
+// 고객 서버 → 업주 서버 주문 이벤트 (REST). MQ를 끈 경우에만 사용
 @Slf4j 
 @Component 
+@ConditionalOnProperty(name = "ddip.mq.enabled", havingValue = "false", matchIfMissing = true)
 public class RestOrderEventNotifier implements OrderEventNotifier{
     private final RestClient restClient;
 
