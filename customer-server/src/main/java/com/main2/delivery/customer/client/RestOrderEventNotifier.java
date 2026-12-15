@@ -26,6 +26,9 @@ public class RestOrderEventNotifier implements OrderEventNotifier{
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(2));   // 업주 서버가 죽어 있어도 오래 기다리지 않게
         factory.setReadTimeout(Duration.ofSeconds(2));
+        if (ownerBaseUrl.contains("localhost")) {
+            log.warn("내부 이벤트 주소가 localhost입니다. 배포 서버라면 OWNER_BASE_URL 을 확인하세요. owner={}", ownerBaseUrl);
+        }
         this.restClient = builder
                 .baseUrl(ownerBaseUrl)
                 .defaultHeader("X-Internal-Api-Key", apiKey)
