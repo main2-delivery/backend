@@ -73,7 +73,9 @@ public class PaymentConfirmer {
         }
         // 조건부 UPDATE가 영속성 컨텍스트 비워서, 최신 값 (멱등키) 다시 읽음
         PaymentEntity confirming = paymentRepository.findById(payment.getId()).orElseThrow();
-        return new PaymentConfirmTarget(confirming.getId(), confirming.getPgOrderId(), confirming.getAmount(), confirming.getIdempotencyKey());
+        // DUDU-113 타임딜: 주문 번호와 타임딜 번호도 넘김 (토스 승인 직전 차감용)
+        return new PaymentConfirmTarget(confirming.getId(), confirming.getPgOrderId(), confirming.getAmount(), confirming.getIdempotencyKey(),
+                order.getId(), order.getTimeDealId());
     }
 
     // [2] 승인 기록 + 주문 접수 대기 + 업주 알림 (트랜잭션)
