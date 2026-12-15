@@ -56,3 +56,5 @@ db_import/*
 secrets/
 
 scripts/seed/seed.sql
+
+scripts/seed/seed.sql.gz
