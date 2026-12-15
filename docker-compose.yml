@@ -44,6 +44,19 @@ services:
     ports:
       - "${REDIS_PORT:-6379}:6379"
 
+  # 서버 간 주문 이벤트 (#57). 관리 화면 http://localhost:15672 (아이디·비번은 .env)
+  rabbitmq:
+    image: rabbitmq:4-management
+    container_name: ddip-rabbitmq
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USERNAME:-ddip}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-ddip}
+    ports:
+      - "${RABBITMQ_PORT:-5672}:5672"     # 서버가 붙는 포트
+      - "15672:15672"                     # 관리 화면
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq   # 컨테이너를 지워도 큐·메시지 유지
+
   # 서버 4개의 /actuator/prometheus 를 5초마다 읽어 수치를 저장
   prometheus:
     image: prom/prometheus:latest
@@ -92,3 +105,4 @@ volumes:
   saas-mysql-data:
   prometheus-data:
   grafana-data:
+  rabbitmq-data:
