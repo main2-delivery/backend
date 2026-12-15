@@ -31,8 +31,17 @@ public class TrackingRedisRepository {
 
     // 처음 받은 eventId면 true, 이미 처리한 거면 false (SETNX: 없을때만 저장)
     public boolean markEventProcessed(String eventId){
-        Boolean first = redis.opsForValue().setIfAbsent("event:processed" + eventId, "1", TTL);
+        Boolean first = redis.opsForValue().setIfAbsent(processedKey(eventId), "1", TTL);
         return Boolean.TRUE.equals(first);
+    }
+
+    // 처리에 실패하면 기록을 지워서 재전송 때 다시 처리되게 함
+    public void unmarkEventProcessed(String eventId){
+        redis.delete(processedKey(eventId));
+    }
+
+    private String processedKey(String eventId){
+        return "event:processed:" + eventId;
     }
 
     private String etaKey(Long orderId){

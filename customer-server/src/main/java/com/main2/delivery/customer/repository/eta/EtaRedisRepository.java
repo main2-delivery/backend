@@ -8,7 +8,6 @@ import org.springframework.stereotype.Repository;
 import com.main2.delivery.customer.service.eta.EtaEwma;
 
 import lombok.RequiredArgsConstructor;
-import lombok.val;
 
 // 도착 예측 보정 (Redis, DUDU-41)
 //   eta:factor:{storeId} → 가게 보정값 (없으면 1.0)

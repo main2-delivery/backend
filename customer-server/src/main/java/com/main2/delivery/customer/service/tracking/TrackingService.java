@@ -88,6 +88,7 @@ public class TrackingService {
             sseEmitterRepository.findByOrderId(orderId).forEach(emitter -> emitter.complete());
             sseEmitterRepository.removeAll(orderId);
             robotLocationCache.remove(orderId);   // 끝난 주문의 로봇 위치도 정리
+            etaCorrectionService.forget(orderId);   // 끝난 주문의 도착 예측 캐시도 정리
         }
     }
 
