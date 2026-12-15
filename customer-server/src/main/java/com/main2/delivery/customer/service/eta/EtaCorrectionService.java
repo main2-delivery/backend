@@ -45,13 +45,15 @@ public class EtaCorrectionService {
 
     // [1] 위치가 올 때마다: 고객에게 출발한 첫 위치면 기준 예측 기록 -> 남은 시간 x 가게 보정값
     public RobotLocation apply(RobotLocation location){
+        // 보정값은 가게→고객 구간으로만 학습하니, 그 구간에만 곱함 (가게로 가는 중이면 그대로)
+        if(!RobotLocation.TO_CUSTOMER.equals(location.phase())){
+            return location;
+        }
         Long storeId = storeIdOf(location.orderId());
         if(storeId == null){
             return location;
         }
-        if(RobotLocation.TO_CUSTOMER.equals(location.phase())){
-            etaRedisRepository.saveBaseIfAbsent(location.orderId(), location.remainingSeconds());
-        }
+        etaRedisRepository.saveBaseIfAbsent(location.orderId(), location.remainingSeconds());
         double factor = etaRedisRepository.factor(storeId);
         return new RobotLocation(
                 location.orderId(),
@@ -86,6 +88,11 @@ public class EtaCorrectionService {
         long count = etaRedisRepository.saveFactor(storeId, next);
         log.info("도착 예측 보정 storeId={} 예측 {}초 실제 {}초 관측 {} -> 보정값 {} -> {} ({}건째)", 
             storeId,predicted,actual,String.format("%.2f", observed),String.format("%.3f", previous), String.format("%.3f", next), count);
+    }
+
+    // 끝난 주문(완료·취소·거절)은 가게 캐시에서 지움
+    public void forget(Long orderId){
+        storeByOrder.remove(orderId);
     }
 
     private Long storeIdOf(Long orderId){
