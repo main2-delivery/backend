@@ -51,7 +51,11 @@ public enum OwnerErrorCode implements ErrorCode {
     ORDER_INVALID_REJECT_REASON(HttpStatus.BAD_REQUEST, "거절 사유를 1~255자로 입력해 주세요."),
     ORDER_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "조회 기간은 시작일이 종료일보다 늦을 수 없고, 최대 31일입니다."),
     ORDER_INVALID_STATUS(HttpStatus.BAD_REQUEST, "주문 상태는 PENDING, ACCEPTED, COOKING, COOKED, DELIVERING, DELIVERED, REJECTED, CANCELED 중 하나입니다."),
-    ORDER_INVALID_PAGE(HttpStatus.BAD_REQUEST, "page는 0 이상, size는 1~50으로 입력해 주세요.");
+    ORDER_INVALID_PAGE(HttpStatus.BAD_REQUEST, "page는 0 이상, size는 1~50으로 입력해 주세요."),
+
+    SALES_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "조회 기간은 시작일이 종료일보다 늦을 수 없고, 최대 366일입니다."),
+    SALES_INVALID_UNIT(HttpStatus.BAD_REQUEST, "단위는 day, week, month 중 하나입니다."),
+    SALES_INVALID_LIMIT(HttpStatus.BAD_REQUEST, "limit은 1~50으로 입력해 주세요.");
 
     private final HttpStatus status;
     private final String message;
