@@ -50,6 +50,24 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
                                @Param("end") LocalDateTime end,
                                @Param("excluded") Collection<OrderStatus> excluded);
 
+    // 매출 리포트 (DUDU-94): 날짜별 주문 수·매출 → [날짜, 주문 수, 메뉴 금액 합계]
+    // 상태를 하나로 고정해 인덱스 idx_orders_store_status(store_id, status, created_at) 를 그대로 탄다
+    @Query("select cast(o.createdAt as LocalDate), count(o), sum(o.menuAmount) from OrderEntity o"
+            + " where o.store.id = :storeId and o.status = :status and o.createdAt >= :start and o.createdAt < :end"
+            + " group by cast(o.createdAt as LocalDate)")
+    List<Object[]> sumSalesByDate(@Param("storeId") Long storeId,
+                                  @Param("status") OrderStatus status,
+                                  @Param("start") LocalDateTime start,
+                                  @Param("end") LocalDateTime end);
+
+    // 매출 리포트 (DUDU-94): 시간대별 주문 수·매출 → [시(0~23), 주문 수, 메뉴 금액 합계]
+    @Query("select extract(hour from o.createdAt), count(o), sum(o.menuAmount) from OrderEntity o"
+            + " where o.store.id = :storeId and o.status = :status and o.createdAt >= :start and o.createdAt < :end"
+            + " group by extract(hour from o.createdAt)")
+    List<Object[]> sumSalesByHour(@Param("storeId") Long storeId,
+                                  @Param("status") OrderStatus status,
+                                  @Param("start") LocalDateTime start,
+                                  @Param("end") LocalDateTime end);
 
     // 기간 안 조리 완료된 주문의 접수·조리 완료 시각 → [acceptedAt, cookedAt] (평균 조리 시간 계산용)
     @Query("select o.acceptedAt, o.cookedAt from OrderEntity o"
