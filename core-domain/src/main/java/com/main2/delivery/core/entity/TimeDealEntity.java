@@ -59,14 +59,16 @@ public class TimeDealEntity extends BaseTimeEntity {
         return !now.isBefore(startsAt) && now.isBefore(endsAt);
     }
 
-    // 이 타임딜 브랜드 가게인지 (공백·대소문자 무시)
+    // 이 타임딜 브랜드 가게인지 (가게 이름에 브랜드가 들어 있으면 됨: "BBQ치킨 ○○점" ⊃ "BBQ")
     public boolean matchesStore(StoreEntity store) {
         return normalize(store.getStoreName()).contains(normalize(brandKeyword));
     }
 
     // 이 타임딜 대상 메뉴인지
+    // DUDU-113 수정: 포함 → 같음. "황금올리브"가 "황금올리브치킨™양념"까지 잡던 문제 (다른 메뉴인데 같이 반값)
+    // 공백·기호(™ 등)는 빼고 비교 → 키워드 "황금올리브치킨" = 메뉴 "황금올리브치킨™"
     public boolean matchesMenu(MenuEntity menu) {
-        return normalize(menu.getMenuName()).contains(normalize(menuKeyword));
+        return normalize(menu.getMenuName()).equals(normalize(menuKeyword));
     }
 
     // 1개 할인액 (10원 단위 버림)
@@ -78,10 +80,11 @@ public class TimeDealEntity extends BaseTimeEntity {
         return amount / 10 * 10;
     }
 
+    // 비교용 이름: 한글·영문·숫자만 남기고 대문자로 (공백·™·괄호 등 제거)
     private String normalize(String value) {
         if (value == null) {
             return "";
         }
-        return value.replace(" ", "").toUpperCase();
+        return value.replaceAll("[^0-9A-Za-z가-힣]", "").toUpperCase();
     }
 }
