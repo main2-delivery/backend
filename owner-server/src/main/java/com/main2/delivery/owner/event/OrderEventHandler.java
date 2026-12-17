@@ -34,11 +34,17 @@ public class OrderEventHandler {
             return;
         }
 
-        switch (event.eventType()) {
-            case ORDER_CREATED -> handleCreated(event);
-            case ORDER_CANCELED -> handleCanceled(event);
-            case DELIVERY_ASSIGNED, DELIVERY_STARTED, DELIVERY_COMPLETED -> handleDeliveryChanged(event);
-            default -> log.warn("업주 서버가 처리하지 않는 이벤트 type={}", event.eventType());
+        // 처리 중 실패하면 기록을 지우고 예외를 다시 던짐 → MQ가 재시도할 때 다시 처리됨 (#106)
+        try {
+            switch (event.eventType()) {
+                case ORDER_CREATED -> handleCreated(event);
+                case ORDER_CANCELED -> handleCanceled(event);
+                case DELIVERY_ASSIGNED, DELIVERY_STARTED, DELIVERY_COMPLETED -> handleDeliveryChanged(event);
+                default -> log.warn("업주 서버가 처리하지 않는 이벤트 type={}", event.eventType());
+            }
+        } catch (RuntimeException e) {
+            processedEventRepository.unmark(event.eventId());
+            throw e;
         }
     }
 
