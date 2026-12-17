@@ -18,6 +18,11 @@ public final class MqNames {
     public static final String DELIVERY_QUEUE = "ddip.delivery.order-events";
     public static final String STORE_QUEUE = "ddip.store.order-events";
 
+    // 메뉴 이벤트 입구 (업주 서버 → 매장 관리). 주문과 섞이지 않게 교환기를 따로 둠
+    public static final String MENU_EXCHANGE = "ddip.menu-events";
+    // 매장 관리 서버의 메뉴 큐 (메뉴 복사본 갱신)
+    public static final String STORE_MENU_QUEUE = "ddip.store.menu-events";
+
     // 실패 보관 큐 이름 = 원래 큐 이름 + .dlq
     public static String deadLetterQueue(String queueName) {
         return queueName + ".dlq";
