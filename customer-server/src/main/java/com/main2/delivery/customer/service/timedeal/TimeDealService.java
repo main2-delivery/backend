@@ -33,9 +33,12 @@ import com.main2.delivery.customer.service.deliveryfee.DynamicDeliveryFeeService
 import com.main2.delivery.customer.util.DistanceUtils;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
 // 타임딜 선착순 반값 (DUDU-113)
 // 주문서에서 할인액 계산(discountFor) → 결제 승인 직전 선착순 차감(claim) → 승인 실패면 되돌림(rollback)
+// 접수 전 고객 취소면 되돌림(releaseOnCancel), 가게 거절은 되돌리지 않음(recordReject)
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class TimeDealService {
@@ -191,6 +194,19 @@ public class TimeDealService {
     // [6] 승인 실패 → 이 주문으로 잡은 몫만 되돌림
     public void rollback(Long dealId, Long userId, Long orderId) {
         stockRepository.rollback(dealId, userId, orderId);
+    }
+
+    // [6-1] 접수 전 고객 취소 → 이 주문으로 잡은 몫을 되돌림 (DUDU-113 후속)
+    // 취소·환불은 이미 끝났으므로 Redis 오류가 나도 취소 응답은 그대로 보내고 로그만 남김
+    public void releaseOnCancel(Long dealId, Long userId, Long orderId) {
+        if (dealId == null) {
+            return;     // 타임딜 주문이 아님
+        }
+        try {
+            stockRepository.rollback(dealId, userId, orderId);  // 이 주문 번호로 잡은 몫일 때만 되돌림 (두 번 불려도 한 번만)
+        } catch (RuntimeException e) {
+            log.warn("타임딜 취소 되돌림 실패 dealId={} orderId={}", dealId, orderId, e);
+        }
     }
 
     // [7] 가게 거절 → 타임딜 주문이면 가게별 거절 횟수 +1 (보상·수량 복구 없음)
