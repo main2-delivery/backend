@@ -28,6 +28,7 @@ import com.main2.delivery.core.entity.UserEntity;
 import com.main2.delivery.customer.dto.order.OrderCreateRequest;
 import com.main2.delivery.customer.exception.CouponErrorCode;
 import com.main2.delivery.customer.exception.OrderErrorCode;
+import com.main2.delivery.customer.exception.TimeDealErrorCode;
 import com.main2.delivery.customer.repository.address.UserAddressRepository;
 import com.main2.delivery.customer.repository.cart.CartRedisRepository;
 import com.main2.delivery.customer.repository.coupon.UserCouponRepository;
@@ -106,6 +107,11 @@ public class OrderCreator {
             throw new BusinessException(OrderErrorCode.ORDER_MIN_AMOUNT_NOT_MET);
         }
 
+        // DUDU-113 후속: 타임딜 주문에는 쿠폰을 같이 쓸 수 없음 (쿠폰 검증보다 먼저 막음)
+        if (req.getTimeDealId() != null && req.getCouponId() != null) {
+            throw new BusinessException(TimeDealErrorCode.TIMEDEAL_WITH_COUPON);
+        }
+
         // 쿠폰 검증 (DUDU-41): 내 쿠폰 + 사용 가능 + 최소 주문금액. 할인은 메뉴 금액을 넘지 않음
         LocalDateTime now = LocalDateTime.now();
         Long couponId = req.getCouponId();
@@ -128,8 +134,8 @@ public class OrderCreator {
         int timeDealDiscount = 0;
         if (timeDealId != null) {
             timeDealDiscount = timeDealService.discountFor(timeDealId, userId, store, menus);
-            // DUDU-113 타임딜: 쿠폰과 같이 쓸 때 할인 합계가 메뉴 금액을 넘지 않게
-            timeDealDiscount = Math.min(timeDealDiscount, menuAmount - discountAmount);
+            // DUDU-113 타임딜: 할인은 메뉴 금액을 넘지 않게 (쿠폰과 같이 쓸 수 없어서 쿠폰 할인은 항상 0)
+            timeDealDiscount = Math.min(timeDealDiscount, menuAmount);
         }
 
         // 검증1단계(배달팁): 지금 배달팁을 서버가 다시 계산하고, 주문서에서 본 금액과 다르면 알림 (DUDU-62)
