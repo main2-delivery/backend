@@ -20,4 +20,11 @@ public interface CouponEventRepository extends JpaRepository<CouponEventEntity, 
     // 지금 진행 중인 이벤트 (홈 배너용)
     @Query("SELECT e FROM CouponEventEntity e WHERE e.startsAt <= :now AND e.endsAt > :now ORDER BY e.endsAt")
     List<CouponEventEntity> findOpen(@Param("now") LocalDateTime now);
+
+     // 진행 중 + 곧 시작(until 전) 이벤트 (홈 배너용). 시작 빠른 순
+    @Query("SELECT e FROM CouponEventEntity e WHERE e.startsAt <= :until AND e.endsAt > :now ORDER BY e.startsAt")
+    List<CouponEventEntity> findOpenOrUpcoming(@Param("now") LocalDateTime now, @Param("until") LocalDateTime until);
+
+    // 시작 시각이 [from, to] 사이인 이벤트 (오픈 알림 스케줄러용, 나중에 씀)
+    List<CouponEventEntity> findByStartsAtBetween(LocalDateTime from, LocalDateTime to);
 }
