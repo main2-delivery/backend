@@ -1,6 +1,7 @@
 package com.main2.delivery.customer.repository.order;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
 
@@ -33,6 +34,10 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long>{
     @Query("UPDATE OrderEntity o SET o.status = :expired WHERE o.id = :id AND o.status = :pending")
     int expireIfPaymentPending(@Param ("id") Long id, @Param("pending") OrderStatus pending,
                                @Param("expired") OrderStatus expired);
+
+    // 리뷰 요청 대상: 이 상태이고 배달 완료 시각이 from~to 사이인 주문 (가게 이름이 필요해서 같이 가져옴)
+    @EntityGraph (attributePaths = "store")
+    List<OrderEntity> findByStatusAndCompletedAtBetween(OrderStatus status, LocalDateTime from, LocalDateTime to);
 
     // 주문 → 가게 번호만 (도착 예측 보정용, DUDU-41)
     @Query("SELECT o.store.id FROM OrderEntity o WHERE o.id = :orderId")
