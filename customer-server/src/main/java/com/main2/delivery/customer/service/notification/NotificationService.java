@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.core.entity.NotificationEntity;
+import com.main2.delivery.core.entity.NotificationType;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.OrderEvent;
@@ -18,6 +19,7 @@ import com.main2.delivery.customer.dto.notification.NotificationListResponse;
 import com.main2.delivery.customer.dto.notification.NotificationResponse;
 import com.main2.delivery.customer.repository.notification.NotificationRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
+import com.main2.delivery.customer.repository.user.UserRepository;
 
 import lombok.RequiredArgsConstructor;
 
@@ -27,6 +29,8 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final OrderRepository orderRepository;
+    // 주문이 없는 알림(리뷰 요청·쿠폰·타임딜)은 고객 번호로 바로 저장하려고 주입
+    private final UserRepository userRepository;
 
     // [1] 주문 이벤트로 알림 저장 → 저장한 알림 (알림을 보낼 상태가 아니면 null)
     @Transactional
@@ -76,6 +80,32 @@ public class NotificationService {
         NotificationEntity notification = notificationRepository.findByIdAndUserId(notificationId, userId)
                 .orElseThrow(() -> new BusinessException(CommonErrorCode.COMMON_NOT_FOUND, "알림 없음"));
         notification.setRead(true);
+    }
+
+    // [4] 주문 상태가 아닌 알림 저장 (리뷰 요청·쿠폰·타임딜) → 실제로 저장한 고객 번호
+    // eventId = eventPrefix + ":" + 고객 번호. 이미 있으면 그 사람은 건너뜀 (같은 알림 두 번 방지)
+    @Transactional
+    public List<Long> saveForUsers(NotificationType type, Long targetId, List<Long> userIds,
+                                   String eventPrefix, String title, String body) {
+        List<Long> saved = new ArrayList<>();
+        List<NotificationEntity> entities = new ArrayList<>();
+        for (Long userId : userIds) {
+            String eventId = eventPrefix + ":" + userId;
+            if (notificationRepository.existsByEventId(eventId)) {
+                continue;
+            }
+            entities.add(NotificationEntity.builder()
+                    .user(userRepository.getReferenceById(userId))   // 고객 줄은 안 읽고 번호만 씀
+                    .type(type)
+                    .targetId(targetId)
+                    .eventId(eventId)
+                    .title(title)
+                    .body(body)
+                    .build());
+            saved.add(userId);
+        }
+        notificationRepository.saveAll(entities);
+        return saved;
     }
 
     // 알림 제목 (null이면 알림을 만들지 않는 상태)
