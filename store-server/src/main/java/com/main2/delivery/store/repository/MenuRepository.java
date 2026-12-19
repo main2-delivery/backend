@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -67,6 +68,13 @@ public class MenuRepository {
     public boolean isEmpty(){
         String sql = "SELECT COUNT(*) FROM " + TenantContext.table("menu");
         return jdbcClient.sql(sql).query(Long.class).single() == 0;
+    }
+
+    // [목적] 삭제 안 된 메뉴의 이름 (레시피 조회·저장 때 "있는 메뉴인가" 확인 겸)
+    public Optional<String> findActiveName(Long menuId){
+        String sql = "SELECT name FROM " + TenantContext.table("menu")
+                + " WHERE menu_id = ? AND deleted_at IS NULL";
+        return jdbcClient.sql(sql).param(menuId).query(String.class).optional();
     }
 
     // Instant(시간대 없음) → DB 에는 UTC 기준 날짜·시각으로

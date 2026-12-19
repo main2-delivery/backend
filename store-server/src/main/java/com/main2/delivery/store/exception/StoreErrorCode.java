@@ -55,7 +55,11 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 입고 요청의 품목 번호가 이 발주서의 품목이 아님 → 400
     PURCHASE_ORDER_ITEM_MISMATCH(HttpStatus.BAD_REQUEST, "이 발주서의 품목이 아닙니다."),
     // [목적] owner-server 에서 메뉴 목록을 받지 못함(꺼짐·느림·키 오류) → 503
-    MENU_SYNC_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "메뉴를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
+    MENU_SYNC_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "메뉴를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    // [목적] 없는 메뉴이거나 삭제된 메뉴의 레시피 → 404
+    MENU_NOT_FOUND(HttpStatus.NOT_FOUND, "메뉴를 찾을 수 없습니다."),
+    // [목적] 삭제 안 된 메뉴의 레시피에 쓰이는 재료를 삭제하려 함 → 409 (레시피에서 먼저 빼야 함)
+    INGREDIENT_IN_RECIPE(HttpStatus.CONFLICT, "레시피에서 쓰는 재료는 삭제할 수 없습니다.");
 
     private final HttpStatus status;
     private final String message;
