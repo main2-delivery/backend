@@ -103,13 +103,13 @@ public class MenuController {
         return ApiResponse.ok(menuService.changeRepresentative(user.id(), menuId, req));
     }
 
-    @PostMapping("/menus/{menuId}/copy")
-    public ResponseEntity<ApiResponse<MenuCreateResponse>> copyMenu(
-        @AuthenticationPrincipal LoginUser user,
-        @PathVariable Long menuId
-    ){
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok(menuService.copyMenu(user.id(), menuId)));
-    }
+    // @PostMapping("/menus/{menuId}/copy")
+    // public ResponseEntity<ApiResponse<MenuCreateResponse>> copyMenu(
+    //     @AuthenticationPrincipal LoginUser user,
+    //     @PathVariable Long menuId
+    // ){
+    //     return ResponseEntity.status(HttpStatus.CREATED)
+    //             .body(ApiResponse.ok(menuService.copyMenu(user.id(), menuId)));
+    // }
 
 }

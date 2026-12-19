@@ -2,7 +2,9 @@ package com.main2.delivery.owner.service.order;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.ErrorCode;
+import com.main2.delivery.core.entity.MenuEntity;
 import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.entity.OrderItemEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.entity.OwnerEntity;
 import com.main2.delivery.core.entity.StoreEntity;
@@ -10,6 +12,7 @@ import com.main2.delivery.core.entity.UserEntity;
 import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
 import com.main2.delivery.owner.service.menu.MenuService;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
@@ -26,6 +29,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 import java.math.BigDecimal;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -44,6 +48,7 @@ class OwnerOrderChangerTest {
     private static final Long OWNER_ID = 1L;
 
     @Mock OrderRepository orderRepository;
+    @Mock OrderItemRepository orderItemRepository;
     @Mock MenuService menuService;
     @Mock ApplicationEventPublisher eventPublisher;
     @Spy StoreOwnershipChecker storeOwnershipChecker = new StoreOwnershipChecker(null);   // isMine 은 실제 규칙으로
@@ -84,6 +89,24 @@ class OwnerOrderChangerTest {
         verify(eventPublisher).publishEvent(captor.capture());
         assertThat(captor.getValue().eventType()).isEqualTo(OrderEventType.ORDER_ACCEPTED);
         assertThat(captor.getValue().payload()).containsEntry("cookingMinutes", 20);
+    }
+
+    @Test
+    @DisplayName("접수 이벤트에 품목(메뉴 번호·개수)이 담기고, 메뉴가 지워진 품목은 빠진다 (재고 차감용)")
+    void accept_itemsInPayload() {
+        OrderEntity order = order(OWNER_ID, OrderStatus.PENDING);
+        MenuEntity menu = mock(MenuEntity.class);
+        given(menu.getId()).willReturn(32944L);
+        OrderItemEntity item = OrderItemEntity.builder().order(order).menu(menu).menuName("떡볶이").unitPrice(5000).quantity(2).build();
+        OrderItemEntity deletedMenuItem = OrderItemEntity.builder().order(order).menu(null).menuName("없어진 메뉴").unitPrice(1000).quantity(1).build();
+        given(orderItemRepository.findByOrderId(10L)).willReturn(List.of(item, deletedMenuItem));
+
+        changer.accept(OWNER_ID, 10L, 20);
+
+        ArgumentCaptor<OrderEvent> captor = ArgumentCaptor.forClass(OrderEvent.class);
+        verify(eventPublisher).publishEvent(captor.capture());
+        assertThat(captor.getValue().payload().get("items"))
+                .isEqualTo(List.of(Map.of("menuId", 32944L, "quantity", 2)));
     }
 
     @Test

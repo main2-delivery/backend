@@ -156,6 +156,14 @@ public class IngredientRepository {
         return jdbcClient.sql(sql).param(ingredientId).update();
     }
 
+    // [목적] 레시피 저장용 : 이 재료들 중 삭제 안 된 것 개수를 세면서 공유 장금 (FOR SHARE)
+    // 커밋 전까지 다른 요청이 이 재료들을 삭제(UPDATE)하지 못하고 기다림 -> 레시피가 삭제된 재료들 가리키는 일 없음
+    public int countActiveForShare(List<Long> ingredientIds){
+        String sql = "SELECT COUNT(*) FROM " + TenantContext.table("ingredient")
+                    + " WHERE ingredient_id IN (:ids) AND deleted_at is NULL FOR SHARE";
+        
+        return jdbcClient.sql(sql).param("ids", ingredientIds).query(Integer.class).single();
+    }
 
     // [목적] 조정용: 현재 수량을 읽으면서 이 재료 행을 잠금 (커밋까지 다른 요청은 이 재료를 못 바꾸고 기다림)
     // 삭제된 재료는 없는 것으로 봄

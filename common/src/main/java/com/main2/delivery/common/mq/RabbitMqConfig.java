@@ -59,6 +59,22 @@ public class RabbitMqConfig {
         return new Declarables(declarables);
     }
 
+        // 메뉴 이벤트: 업주 서버가 메뉴를 바꾸면 → 매장 관리 서버가 복사본 갱신
+    // 실패 보관은 주문과 같은 dead letter 교환기 사용 (키 = 큐 이름이라 섞이지 않음)
+    @Bean
+    public Declarables menuEventTopology() {
+        TopicExchange exchange = new TopicExchange(MqNames.MENU_EXCHANGE, true, false);
+        DirectExchange deadLetterExchange = new DirectExchange(MqNames.DEAD_LETTER_EXCHANGE, true, false);
+
+        List<Declarable> declarables = new ArrayList<>();
+        declarables.add(exchange);
+        declarables.add(deadLetterExchange);
+
+        addQueue(declarables, exchange, deadLetterExchange, MqNames.STORE_MENU_QUEUE, "menu.*");
+
+        return new Declarables(declarables);
+    }
+
     // 큐 하나 + 실패 보관 큐 + 바인딩들
     private void addQueue(List<Declarable> declarables, TopicExchange exchange, DirectExchange deadLetterExchange,
             String queueName, String... routingKeys) {

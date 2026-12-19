@@ -15,6 +15,7 @@ import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.CustomColumnRepository;
 import com.main2.delivery.store.repository.CustomColumnRow;
 import com.main2.delivery.store.repository.IngredientRepository;
+import com.main2.delivery.store.repository.RecipeRepository;
 import com.main2.delivery.store.repository.StockLedgerEntry;
 import com.main2.delivery.store.repository.StockLedgerRepository;
 import com.main2.delivery.store.service.customcolumn.CustomValueConverter;
@@ -27,6 +28,7 @@ public class IngredientService {
     private final IngredientRepository ingredientRepository;
     private final CustomColumnRepository customColumnRepository;
     private final StockLedgerRepository stockLedgerRepository;
+    private final RecipeRepository recipeRepository;
 
     public List<IngredientResponse> getIngredients(){
         List<CustomColumnRow> columns = customColumnRepository.findAll();
@@ -77,9 +79,18 @@ public class IngredientService {
         return findResponse(ingredientId, columns);
     }
 
+        // [목적] 삭제 표시. 레시피에 쓰이면 409 로 막음
+    //  순서: 먼저 삭제 표시(UPDATE = 이 재료 행 잠금) → 그다음 레시피 확인 → 쓰이면 예외로 되돌림
+    //  레시피 저장은 재료를 FOR SHARE 로 잠그므로, 둘이 동시에 와도 한쪽이 끝날 때까지 기다림
+    @Transactional
     public void delete(Long ingredientId){
         if (ingredientRepository.softDelete(ingredientId) == 0 ){
             throw new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND);   // 없거나 이미 삭제 -> 404
+        }
+        List<String> menuNames = recipeRepository.findActiveMenuNamesUsing(ingredientId);
+        if (!menuNames.isEmpty()){
+            throw new BusinessException(StoreErrorCode.INGREDIENT_IN_RECIPE,
+                    String.join(", ", menuNames) + " 레시피에서 쓰는 재료입니다. 레시피에서 먼저 빼 주세요.");
         }
     }
 

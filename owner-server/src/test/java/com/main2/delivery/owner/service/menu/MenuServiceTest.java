@@ -18,8 +18,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
 
+import com.main2.delivery.common.event.MenuEvent;
+import com.main2.delivery.common.event.MenuEventType;
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.ErrorCode;
 import com.main2.delivery.core.entity.MenuEntity;
@@ -52,6 +55,9 @@ class MenuServiceTest {
     @Mock
     MenuBoardCacheEvictor menuBoardCacheEvictor;
 
+    @Mock
+    ApplicationEventPublisher eventPublisher;
+
     MenuService menuService;
 
     static final Long MY_OWNER_ID = 17L;
@@ -66,7 +72,8 @@ class MenuServiceTest {
 
     @BeforeEach
     void setUp() {
-        menuService = new MenuService(menuRepository, new StoreOwnershipChecker(storeRepository), menuBoardCacheEvictor);
+        menuService = new MenuService(menuRepository, new StoreOwnershipChecker(storeRepository), menuBoardCacheEvictor,
+                eventPublisher);
 
         OwnerEntity me = OwnerEntity.builder()
                 .phone("01011112222")
@@ -368,55 +375,79 @@ class MenuServiceTest {
     }
 
     @Nested
-    @DisplayName("메뉴 복사")
-    class Copy {
+    @DisplayName("매장 관리 메뉴 이벤트 (DUDU-36)")
+    class PublishMenuEvent {
 
+        // 이름·가격·삭제가 바뀌는 3곳은 메뉴의 지금 상태 전체를 이벤트로 남김 (보내기는 커밋 후 리스너가)
         @Test
-        void 내용은_복사하고_품절_숨김_대표는_false로_새로_만든다() {
-            myMenu.setImageUrl("https://img.test/a.png");
-            myMenu.setSoldOut(true);
-            myMenu.setHidden(true);
-            myMenu.setRepresentative(true);
-            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+        void 메뉴를_등록하면_MENU_CREATED를_발행한다() {
+            given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.of(myStore));
             given(menuRepository.save(any(MenuEntity.class))).willAnswer(invocation -> {
                 MenuEntity saved = invocation.getArgument(0);
-                setId(saved, 201L);
+                setId(saved, 200L);
                 return saved;
             });
 
-            MenuCreateResponse result = menuService.copyMenu(MY_OWNER_ID, MY_MENU_ID);
+            menuService.create(MY_OWNER_ID, MY_STORE_ID, request("양념치킨", "달콤한 양념", 25000, null));
 
-            ArgumentCaptor<MenuEntity> captor = ArgumentCaptor.forClass(MenuEntity.class);
-            verify(menuRepository).save(captor.capture());
-            MenuEntity copy = captor.getValue();
-
-            assertThat(result.getMenuId()).isEqualTo(201L);
-            assertThat(copy).isNotSameAs(myMenu);
-            assertThat(copy.getStore()).isSameAs(myStore);
-            assertThat(copy.getMenuName()).isEqualTo("후라이드");
-            assertThat(copy.getDescription()).isEqualTo("바삭한 후라이드");
-            assertThat(copy.getPrice()).isEqualTo(23000);
-            assertThat(copy.getImageUrl()).isEqualTo("https://img.test/a.png");
-            assertThat(copy.isSoldOut()).isFalse();
-            assertThat(copy.isHidden()).isFalse();
-            assertThat(copy.isRepresentative()).isFalse();
-            assertThat(copy.isDeleted()).isFalse();
+            MenuEvent event = publishedEvent();
+            assertThat(event.eventType()).isEqualTo(MenuEventType.MENU_CREATED);
+            assertThat(event.storeId()).isEqualTo(MY_STORE_ID);
+            assertThat(event.menuId()).isEqualTo(200L);
+            assertThat(event.name()).isEqualTo("양념치킨");
+            assertThat(event.price()).isEqualTo(25000);
+            assertThat(event.deleted()).isFalse();
         }
 
         @Test
-        void 다른_업주의_메뉴는_복사할_수_없다_403() {
+        void 메뉴를_수정하면_바뀐_값으로_MENU_UPDATED를_발행한다() {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
-            assertErrorCode(() -> menuService.copyMenu(OTHER_OWNER_ID, MY_MENU_ID), OwnerErrorCode.STORE_NOT_OWNER);
-            verify(menuRepository, never()).save(any());
+            menuService.updateMenu(MY_OWNER_ID, MY_MENU_ID, request("후라이드", "더 바삭", 22000, null));
+
+            MenuEvent event = publishedEvent();
+            assertThat(event.eventType()).isEqualTo(MenuEventType.MENU_UPDATED);
+            assertThat(event.menuId()).isEqualTo(MY_MENU_ID);
+            assertThat(event.price()).isEqualTo(22000);
         }
 
         @Test
-        void 없거나_삭제된_메뉴는_복사할_수_없다_404() {
-            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.empty());
+        void 메뉴를_삭제하면_deleted_true로_MENU_DELETED를_발행한다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
-            assertErrorCode(() -> menuService.copyMenu(MY_OWNER_ID, MY_MENU_ID), OwnerErrorCode.MENU_NOT_FOUND);
-            verify(menuRepository, never()).save(any());
+            menuService.deleteMenu(MY_OWNER_ID, MY_MENU_ID);
+
+            MenuEvent event = publishedEvent();
+            assertThat(event.eventType()).isEqualTo(MenuEventType.MENU_DELETED);
+            assertThat(event.menuId()).isEqualTo(MY_MENU_ID);
+            assertThat(event.deleted()).isTrue();
+        }
+
+        // 품절·숨김·대표는 복사본(이름·가격·삭제)과 상관없어서 보내지 않음
+        @Test
+        void 품절_숨김_대표를_바꾸면_발행하지_않는다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            menuService.changeSoldOut(MY_OWNER_ID, MY_MENU_ID, flag(true));
+            menuService.changeHidden(MY_OWNER_ID, MY_MENU_ID, flag(true));
+            menuService.changeRepresentative(MY_OWNER_ID, MY_MENU_ID, flag(true));
+
+            verify(eventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        @Test
+        void 실패한_요청은_발행하지_않는다() {
+            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
+
+            assertErrorCode(() -> menuService.updateMenu(OTHER_OWNER_ID, MY_MENU_ID, request("x", "x", 1000, null)),
+                    OwnerErrorCode.STORE_NOT_OWNER);
+            verify(eventPublisher, never()).publishEvent(any(Object.class));
+        }
+
+        private MenuEvent publishedEvent() {
+            ArgumentCaptor<Object> captor = ArgumentCaptor.forClass(Object.class);
+            verify(eventPublisher).publishEvent(captor.capture());
+            return (MenuEvent) captor.getValue();
         }
     }
 
@@ -424,7 +455,7 @@ class MenuServiceTest {
     @DisplayName("메뉴판 캐시 지우기 (DUDU-63)")
     class EvictMenuBoardCache {
 
-        // 메뉴를 바꾸는 7곳 모두 "그 가게" 캐시 지우기를 예약해야 함
+        // 메뉴를 바꾸는 6곳 모두 "그 가게" 캐시 지우기를 예약해야 함
         @Test
         void 메뉴를_등록하면_그_가게_캐시를_지운다() {
             given(storeRepository.findById(MY_STORE_ID)).willReturn(Optional.of(myStore));
@@ -476,20 +507,6 @@ class MenuServiceTest {
             given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
 
             menuService.changeRepresentative(MY_OWNER_ID, MY_MENU_ID, flag(true));
-
-            verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
-        }
-
-        @Test
-        void 메뉴를_복사하면_그_가게_캐시를_지운다() {
-            given(menuRepository.findByIdAndDeletedFalse(MY_MENU_ID)).willReturn(Optional.of(myMenu));
-            given(menuRepository.save(any(MenuEntity.class))).willAnswer(invocation -> {
-                MenuEntity saved = invocation.getArgument(0);
-                setId(saved, 201L);
-                return saved;
-            });
-
-            menuService.copyMenu(MY_OWNER_ID, MY_MENU_ID);
 
             verify(menuBoardCacheEvictor).evictAfterCommit(MY_STORE_ID);
         }
