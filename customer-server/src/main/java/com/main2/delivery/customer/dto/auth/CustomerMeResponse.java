@@ -12,11 +12,13 @@ public class CustomerMeResponse {
     private final String loginId;
     private final String name;
     private final String nickname;
+    private final String profileEmoji;   // null 이면 앱 기본 이모지
 
     public CustomerMeResponse(UserEntity user){
         this.userId = user.getId();
         this.loginId = user.getLoginId();
         this.name = user.getName();
         this.nickname = user.getNickname();
+        this.profileEmoji = user.getProfileEmoji();
     }
 }

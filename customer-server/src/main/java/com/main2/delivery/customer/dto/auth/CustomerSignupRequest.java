@@ -34,4 +34,8 @@ public class CustomerSignupRequest {
     @NotBlank(message = "닉네임은 필수입니다.")
     @Size(min = 2, max = 20, message = "닉네임은 2~20자입니다.")
     private String nickname;
+
+    // 선택 동의 (안 보내면 false). 야간은 혜택에 동의했을 때만 반영
+    private boolean marketingPush;
+    private boolean nightPush;
 }
