@@ -99,14 +99,25 @@ public class RobotLocationService {
     }
 
     // 고객 추적 화면용 위치 전송. 남은 시간 = 고객 집까지 남은 거리 / 시연 속도
+    // 도착 예측 비교용(고객 서버)으로 경로 거리·직선 거리·남은 횡단보도 수도 같이 보냄
     private void publish(DeliveryEntity delivery, RobotEntity robot, LatLng position) {
         boolean toStore = delivery.getStatus() == DeliveryStatus.ASSIGNED;
         double remainingMeters = remainingToTarget(delivery, position);
+        double straightMeters = toStore
+                ? GeoMath.meters(position.lat(), position.lng(),
+                        delivery.getPickupLat().doubleValue(), delivery.getPickupLng().doubleValue())
+                : GeoMath.meters(position.lat(), position.lng(),
+                        delivery.getDropoffLat().doubleValue(), delivery.getDropoffLng().doubleValue());
         if (toStore) {
             // 가게까지 + 가게에서 고객 집까지 (뒤쪽 경로는 아직 안 받아서 직선거리)
-            remainingMeters += GeoMath.meters(delivery.getPickupLat(), delivery.getPickupLng(),
+            double storeToCustomer = GeoMath.meters(delivery.getPickupLat(), delivery.getPickupLng(),
                     delivery.getDropoffLat(), delivery.getDropoffLng());
+            remainingMeters += storeToCustomer;
+            straightMeters += storeToCustomer;
         }
+        // 남은 횡단보도 수: 경로에 횡단보도 정보가 들어오면(승민형 신호 대기 작업) 그 값으로 바꿈. 지금은 0
+        int remainingCrosswalks = 0;
+
         double metersPerSecond = robotSpeed.demoMetersPerSecond(robot.getType());
         robotLocationPublisher.publish(new RobotLocation(
                 delivery.getOrder().getId(),
@@ -116,6 +127,9 @@ public class RobotLocationService {
                 position.lng(),
                 toStore ? RobotLocation.TO_STORE : RobotLocation.TO_CUSTOMER,
                 Math.round(remainingMeters / metersPerSecond),
+                remainingMeters,
+                straightMeters,
+                remainingCrosswalks,
                 Instant.now()));
     }
 
