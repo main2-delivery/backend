@@ -7,6 +7,7 @@ import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.repository.order.ProcessedEventRepository;
 import com.main2.delivery.owner.service.order.OrderSseService;
 import com.main2.delivery.owner.service.order.OwnerOrderService;
+import com.main2.delivery.owner.service.settlement.SettlementRecorder;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -33,6 +34,7 @@ class OrderEventHandlerTest {
     @Mock ProcessedEventRepository processedEventRepository;
     @Mock OwnerOrderService ownerOrderService;
     @Mock OrderSseService orderSseService;
+    @Mock SettlementRecorder settlementRecorder;
     @InjectMocks OrderEventHandler handler;
 
     private OrderEvent event(OrderEventType type, OrderStatus status, Map<String, Object> payload) {
@@ -94,5 +96,16 @@ class OrderEventHandlerTest {
         handler.handle(event(OrderEventType.ORDER_CREATED, OrderStatus.PENDING, Map.of()));
 
         verify(processedEventRepository, never()).unmark(anyString());
+    }
+
+    @Test
+    @DisplayName("배달 완료면 주문판 상태를 보내고 정산 원장을 저장한다 (DUDU-114)")
+    void deliveryCompletedRecordsSettlement() {
+        given(processedEventRepository.markProcessed("e-1")).willReturn(true);
+
+        handler.handle(event(OrderEventType.DELIVERY_COMPLETED, OrderStatus.DELIVERED, Map.of()));
+
+        verify(orderSseService).push(eq(20L), eq("order-status"), any());
+        verify(settlementRecorder).record(10L);
     }
 }
