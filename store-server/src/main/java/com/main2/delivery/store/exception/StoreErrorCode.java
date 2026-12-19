@@ -53,7 +53,9 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 발주 품목 재료가 그 거래처와 연결돼 있지 않음 (포장·가격을 알 수 없음) → 400
     PURCHASE_ORDER_ITEM_NOT_SUPPLIED(HttpStatus.BAD_REQUEST, "이 거래처에서 사는 재료가 아닙니다."),
     // [목적] 입고 요청의 품목 번호가 이 발주서의 품목이 아님 → 400
-    PURCHASE_ORDER_ITEM_MISMATCH(HttpStatus.BAD_REQUEST, "이 발주서의 품목이 아닙니다.");
+    PURCHASE_ORDER_ITEM_MISMATCH(HttpStatus.BAD_REQUEST, "이 발주서의 품목이 아닙니다."),
+    // [목적] owner-server 에서 메뉴 목록을 받지 못함(꺼짐·느림·키 오류) → 503
+    MENU_SYNC_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "메뉴를 불러오지 못했습니다. 잠시 후 다시 시도해 주세요.");
 
     private final HttpStatus status;
     private final String message;

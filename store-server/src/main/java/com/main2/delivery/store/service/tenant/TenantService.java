@@ -7,6 +7,8 @@ import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.store.dto.tenant.TenantResponse;
 import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.TenantRepository;
+import com.main2.delivery.store.service.menu.MenuSyncService;
+import com.main2.delivery.store.tenant.CurrentTenant;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -22,6 +24,7 @@ public class TenantService {
     private final StoreOwnerChecker storeOwnerChecker;
     private final TenantSchemaMigrator tenantSchemaMigrator;
 
+    private final MenuSyncService menuSyncService;
 
     public TenantResponse subscribe(Long ownerId, Long storeId){
         if (tenantRepository.existsByStoreId(storeId)){
@@ -45,6 +48,15 @@ public class TenantService {
         }catch(DuplicateKeyException e){
             throw new BusinessException(StoreErrorCode.TENANT_ALREADY_EXISTS);
         }
+
+
+        // 메뉴 복사본 만들기. 실패해도 가입은 성공 (레시피 화면을 열 때 다시 시도)
+        try{
+            menuSyncService.syncAll(new CurrentTenant(storeId, schemaName));
+        } catch (RuntimeException e){
+            log.warn("가입 중 메뉴 복사 실패 storeId={} : {}", storeId, e.getMessage());
+        }
+        
         return new TenantResponse(storeId, schemaName, STATUS_ACTIVE);
     }
 }
