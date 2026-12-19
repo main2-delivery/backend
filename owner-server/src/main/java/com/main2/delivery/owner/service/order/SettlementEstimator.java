@@ -35,4 +35,8 @@ public class SettlementEstimator {
                 .expectedPayout(expectedPayout)
                 .build();
     }
+    // 정산 내역에 "그때 적용한 요율"을 같이 저장하려고 꺼내 줌 (DUDU-114)
+    public double getCommissionRate() { return commissionRate; }
+    public double getPaymentFeeRate() { return paymentFeeRate; }
+    public double getVatRate() { return vatRate; }
 }
