@@ -50,8 +50,16 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
     @Column(name = "discount_amount", nullable = false)
     private int discountAmount;     // 쿠폰 할인액 (주문 시점 복사, 플랫폼 부담)
 
+    // DUDU-113 타임딜: 타임딜 화면으로 들어온 주문이면 타임딜 번호 (아니면 null)
+    @Column(name = "time_deal_id")
+    private Long timeDealId;
+
+    // DUDU-113 타임딜: 반값 할인액을 주문 시점 값으로 저장 (쿠폰 할인과 따로 관리)
+    @Column(name = "time_deal_discount", nullable = false)
+    private int timeDealDiscount;
+
     @Column(name = "total_price", nullable = false)
-    private int totalPrice;         // 메뉴 합계 + 배달비 - 쿠폰 할인
+    private int totalPrice;         // 메뉴 합계 + 배달비 - 쿠폰 할인 - 타임딜 할인
 
     @Column(name = "delivery_address", nullable = false, length = 255)
     private String deliveryAddress; // 주문 시점 복사
@@ -116,7 +124,9 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
             String requestNote,
             String paymentMethod,
             Long couponId,
-            int discountAmount
+            int discountAmount,
+            Long timeDealId,            // DUDU-113 타임딜: 타임딜 번호
+            int timeDealDiscount        // DUDU-113 타임딜: 타임딜 할인액
     ) {
         this.orderKey = orderKey;
         this.user = user;
@@ -131,6 +141,9 @@ public class OrderEntity extends BaseTimeEntity {   // created_at = 주문 시�
         this.paymentMethod = paymentMethod;
         this.couponId = couponId;
         this.discountAmount = discountAmount;
-        this.totalPrice = menuAmount + deliveryFee - discountAmount;   // 합계는 서버에서 계산
+        this.timeDealId = timeDealId;               // DUDU-113 타임딜
+        this.timeDealDiscount = timeDealDiscount;   // DUDU-113 타임딜
+        // DUDU-113 타임딜: 합계에서 타임딜 할인도 뺌
+        this.totalPrice = menuAmount + deliveryFee - discountAmount - timeDealDiscount;   // 합계는 서버에서 계산
     }
 }

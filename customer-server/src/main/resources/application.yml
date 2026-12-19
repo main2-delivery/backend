@@ -82,6 +82,11 @@ ddip:
   auth:
     dev-header:
       enabled: ${DEV_HEADER_ENABLED:false}   # 기본 꺼짐(쿠키 로그인). 로컬 .env에서만 true로 헤더 개발 가능. 배포에서는 절대 켜지 말 것
+  eta:
+    alpha: 0.3                               # EWMA: 이번 배달 30%, 지금까지 70%
+    variant: P3_CROSSWALK                    # 앱에 보여 줄 예측 (P1_STRAIGHT / P2_ROUTE / P3_CROSSWALK). 나머지는 비교용으로 뒤에서 학습
+    crosswalk-wait-seconds: 45               # 횡단보도 평균 신호 대기(실제 초). 
+    time-scale: ${DELIVERY_TIME_SCALE:10}    # 배달 서버 배속(ddip.delivery.time-scale)과 반드시 같게
   jwt:
     # 로컬·CI용 기본값. 배포에서는 반드시 환경변수로 바꿀 것 (32바이트 이상)
     secret: ${CUSTOMER_JWT_SECRET:local-customer-jwt-secret-0123456789-abcdef}
@@ -93,3 +98,4 @@ ddip:
     credentials-path: ${FIREBASE_CREDENTIALS_PATH:../secrets/firebase-service-account.json}
   mq:
     enabled: ${MQ_ENABLED:false}   # (#57) true: RabbitMQ로 이벤트 / false: 지금처럼 REST
+  

@@ -28,6 +28,7 @@ import com.main2.delivery.customer.exception.OrderErrorCode;
 import com.main2.delivery.customer.repository.order.OrderItemRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.payment.PaymentRepository;
+import com.main2.delivery.customer.service.timedeal.TimeDealService;
 
 import lombok.RequiredArgsConstructor;
 
@@ -40,6 +41,8 @@ public class OrderService {
     private final OrderItemRepository orderItemRepository;
     private final OrderCanceler orderCanceler;
     private final PaymentRepository paymentRepository;
+    // DUDU-113 후속: 접수 전 취소 때 타임딜 수량을 돌려주려고 주입
+    private final TimeDealService timeDealService;
 
 
     // [1] 주문 생성 = 결제 준비 (결제대기 주문 + 결제 READY)
@@ -112,6 +115,8 @@ public class OrderService {
         }
         // 접수 전 취소가 커밋된 뒤 전액 환불 (실패해도 취소는 유지, 실패는 payment_cancel에 기록)
         paymentRefundService.refundAll(orderId, "고객 취소: " + reason);
+        // DUDU-113 후속: 타임딜 주문이면 수량·참여 기록을 돌려줌 (같은 타임딜에 다시 참여 가능)
+        timeDealService.releaseOnCancel(canceled.getTimeDealId(), userId, orderId);
         return new OrderCancelResponse(canceled);
     }
 
