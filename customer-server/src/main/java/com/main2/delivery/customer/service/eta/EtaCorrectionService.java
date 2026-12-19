@@ -1,60 +1,84 @@
 package com.main2.delivery.customer.service.eta;
 
-import com.main2.delivery.customer.repository.tracking.RobotLocationCache;
-import com.main2.delivery.customer.service.deliveryfee.DeliveryDemandReader;
-
 import java.time.Duration;
+import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-import org.checkerframework.checker.units.qual.t;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 
 import com.main2.delivery.core.entity.DeliveryEntity;
+import com.main2.delivery.core.entity.EtaObservationEntity;
 import com.main2.delivery.core.event.RobotLocation;
 import com.main2.delivery.customer.repository.delivery.DeliveryRepository;
+import com.main2.delivery.customer.repository.eta.EtaObservationRepository;
 import com.main2.delivery.customer.repository.eta.EtaRedisRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 
 import lombok.extern.slf4j.Slf4j;
 
-// 도착 예측 보정 (DUDU-41). 배달 서버는 직선거리 ÷ 속도로 예측 → 가게마다 실제와의 비율을 EWMA로 학습해 곱함
-// 배달 서버 코드는 그대로, 고객 서버가 받은 위치의 남은 시간만 고쳐서 앱으로 보냄
-@Slf4j 
-@Service 
+// 도착 예측 보정 (DUDU-41)
+// 같은 배달에 예측 3가지(P1 직선·P2 경로·P3 경로+신호)를 동시에 계산하고, 방식마다 가게 보정값을 EWMA 로 따로 학습
+// 앱에는 설정한 방식(ddip.eta.variant) 하나만 보냄. 나머지 둘은 뒤에서 비교용으로만 학습 (섀도 모드)
+// 배달 서버 코드는 그대로 두고, 고객 서버가 받은 위치의 남은 시간만 고쳐서 앱으로 보냄
+@Slf4j
+@Service
 public class EtaCorrectionService {
-    private final DeliveryDemandReader deliveryDemandReader;
-    private final RobotLocationCache robotLocationCache;
+
     private final EtaRedisRepository etaRedisRepository;
+    private final EtaObservationRepository etaObservationRepository;
     private final OrderRepository orderRepository;
     private final DeliveryRepository deliveryRepository;
     private final double alpha;
+    private final EtaVariant displayVariant;   // 앱에 보여 줄 방식
+    private final double waitSeconds;          // 횡단보도 하나 평균 대기 (시연 배속 기준)
+    private final int timeScale;
 
     // 주문 -> 가게 (1초마다 DB를 보지 않게). 배달 완료 때 지움
     private final Map<Long, Long> storeByOrder = new ConcurrentHashMap<>();
 
-    public EtaCorrectionService(EtaRedisRepository etaRedisRepository, OrderRepository orderRepository, DeliveryRepository deliveryRepository, @Value("${ddip.eta.alpha:0.3}") double alpha, RobotLocationCache robotLocationCache, DeliveryDemandReader deliveryDemandReader){
+    public EtaCorrectionService(EtaRedisRepository etaRedisRepository,
+            EtaObservationRepository etaObservationRepository,
+            OrderRepository orderRepository,
+            DeliveryRepository deliveryRepository,
+            @Value("${ddip.eta.alpha:0.3}") double alpha,
+            @Value("${ddip.eta.variant:P3_CROSSWALK}") EtaVariant displayVariant,
+            @Value("${ddip.eta.crosswalk-wait-seconds:45}") double crosswalkWaitSeconds,
+            @Value("${ddip.eta.time-scale:20}") int timeScale) {
         this.etaRedisRepository = etaRedisRepository;
+        this.etaObservationRepository = etaObservationRepository;
         this.orderRepository = orderRepository;
         this.deliveryRepository = deliveryRepository;
         this.alpha = alpha;
-        this.robotLocationCache = robotLocationCache;
-        this.deliveryDemandReader = deliveryDemandReader;
+        this.displayVariant = displayVariant;
+        this.timeScale = timeScale;
+        this.waitSeconds = crosswalkWaitSeconds / timeScale;   // 실제 45초 → 배속 20이면 2.25초
     }
 
-    // [1] 위치가 올 때마다: 고객에게 출발한 첫 위치면 기준 예측 기록 -> 남은 시간 x 가게 보정값
-    public RobotLocation apply(RobotLocation location){
-        // 보정값은 가게→고객 구간으로만 학습하니, 그 구간에만 곱함 (가게로 가는 중이면 그대로)
-        if(!RobotLocation.TO_CUSTOMER.equals(location.phase())){
+    // [1] 위치가 올 때마다: 예측 3개 계산 → 출발 첫 위치면 기준으로 기록 → 앱에는 고른 방식 x 그 방식 보정값
+    public RobotLocation apply(RobotLocation location) {
+        // 보정값은 가게→고객 구간으로만 학습하니, 그 구간에만 적용 (가게로 가는 중이면 그대로)
+        if (!RobotLocation.TO_CUSTOMER.equals(location.phase())) {
             return location;
         }
         Long storeId = storeIdOf(location.orderId());
-        if(storeId == null){
+        if (storeId == null) {
             return location;
         }
-        etaRedisRepository.saveBaseIfAbsent(location.orderId(), location.remainingSeconds());
-        double factor = etaRedisRepository.factor(storeId);
+
+        Map<EtaVariant, Double> predictions = new EnumMap<>(EtaVariant.class);
+        for (EtaVariant variant : EtaVariant.values()) {
+            predictions.put(variant, EtaPredictor.predict(variant, location, waitSeconds));
+        }
+        etaRedisRepository.saveBaseIfAbsent(location.orderId(), predictions, location.remainingCrosswalks());
+
+        double predicted = predictions.get(displayVariant);
+        if (predicted <= 0) {
+            predicted = location.remainingSeconds();   // 거리 정보가 없는 위치(예전 배달 서버)면 배달 서버 값 그대로
+        }
+        double factor = etaRedisRepository.factor(displayVariant, storeId);
         return new RobotLocation(
                 location.orderId(),
                 location.robotId(),
@@ -62,40 +86,66 @@ public class EtaCorrectionService {
                 location.lat(),
                 location.lng(),
                 location.phase(),
-                Math.round(location.remainingSeconds() * factor),
+                Math.round(predicted * factor),
+                location.routeRemainingMeters(),
+                location.straightRemainingMeters(),
+                location.remainingCrosswalks(),
                 location.measuredAt());
     }
 
-    // [2] 배달 완료: 실제 걸린 시간 / 기준 예측 -> EWMA로 가게 보정값 갱신
-    public void onDelivered(Long orderId){
+    // [2] 배달 완료: 방식마다 실제 ÷ 기준 예측 → EWMA 로 보정값 갱신 + 비교 기록 한 줄
+    public void onDelivered(Long orderId) {
         Long storeId = storeIdOf(orderId);
         storeByOrder.remove(orderId);
-        Long predicted = etaRedisRepository.takeBase(orderId);
-        if(storeId == null || predicted == null || predicted <= 0){
-            return; // 위치를 한 번도 못 받은 배달 (서버 재시작 등) -> 학습 안 함
+        EtaRedisRepository.Base base = etaRedisRepository.takeBase(orderId);
+        if (storeId == null || base == null) {
+            return; // 위치를 한 번도 못 받은 배달 (서버 재시작 등) 또는 이미 처리됨 -> 학습 안 함
         }
         DeliveryEntity delivery = deliveryRepository.findByOrderId(orderId).orElse(null);
-        if(delivery == null || delivery.getStartedAt() == null || delivery.getCompletedAt() == null){
+        if (delivery == null || delivery.getStartedAt() == null || delivery.getCompletedAt() == null) {
             return;
         }
         long actual = Duration.between(delivery.getStartedAt(), delivery.getCompletedAt()).getSeconds();
-        if(actual <= 0){
+        if (actual <= 0) {
             return;
         }
-        double observed = (double) actual / predicted;
-        double previous = etaRedisRepository.factor(storeId);
-        double next = EtaEwma.next(previous, observed, alpha);
-        long count = etaRedisRepository.saveFactor(storeId, next);
-        log.info("도착 예측 보정 storeId={} 예측 {}초 실제 {}초 관측 {} -> 보정값 {} -> {} ({}건째)", 
-            storeId,predicted,actual,String.format("%.2f", observed),String.format("%.3f", previous), String.format("%.3f", next), count);
+
+        Map<EtaVariant, Double> factorsBefore = new EnumMap<>(EtaVariant.class);
+        for (EtaVariant variant : EtaVariant.values()) {
+            double previous = etaRedisRepository.factor(variant, storeId);
+            factorsBefore.put(variant, previous);
+            Double predicted = base.predictions().get(variant);
+            if (predicted == null || predicted <= 0) {
+                continue;   // 이 방식은 기준 예측이 없음 (거리 정보 없던 배달)
+            }
+            double observed = actual / predicted;
+            double next = EtaEwma.next(previous, observed, alpha);
+            long count = etaRedisRepository.saveFactor(variant, storeId, next);
+            log.info("도착 예측 보정 [{}] storeId={} 예측 {}초 실제 {}초 관측 {} -> 보정값 {} -> {} ({}건째)",
+                    variant, storeId, Math.round(predicted), actual,
+                    String.format("%.2f", observed), String.format("%.3f", previous), String.format("%.3f", next), count);
+        }
+
+        try {
+            etaObservationRepository.save(EtaObservationEntity.of(orderId, storeId, actual, base.crosswalks(),
+                    base.predictions().get(EtaVariant.P1_STRAIGHT),
+                    base.predictions().get(EtaVariant.P2_ROUTE),
+                    base.predictions().get(EtaVariant.P3_CROSSWALK),
+                    factorsBefore.get(EtaVariant.P1_STRAIGHT),
+                    factorsBefore.get(EtaVariant.P2_ROUTE),
+                    factorsBefore.get(EtaVariant.P3_CROSSWALK),
+                    timeScale));
+        } catch (DataIntegrityViolationException e) {
+            log.info("도착 예측 기록 이미 있음 orderId={}", orderId);   // 같은 주문 두 번 (UNIQUE)
+        }
     }
 
     // 끝난 주문(완료·취소·거절)은 가게 캐시에서 지움
-    public void forget(Long orderId){
+    public void forget(Long orderId) {
         storeByOrder.remove(orderId);
     }
 
-    private Long storeIdOf(Long orderId){
+    private Long storeIdOf(Long orderId) {
         return storeByOrder.computeIfAbsent(orderId, id -> orderRepository.findStoreIdById(id).orElse(null));
     }
 }
