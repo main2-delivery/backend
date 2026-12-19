@@ -7,6 +7,7 @@ import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.owner.dto.menu.MenuFlagRequest;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
 import com.main2.delivery.owner.service.menu.MenuService;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
@@ -26,6 +27,7 @@ import java.util.Set;
 public class OwnerOrderChanger {
 
     private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
     private final MenuService menuService;
     private final ApplicationEventPublisher eventPublisher;
     private final StoreOwnershipChecker storeOwnershipChecker;
@@ -41,7 +43,9 @@ public class OwnerOrderChanger {
         // 조리 예상 시간 저장 (새로고침해도 유지되게, DUDU-86). 트랜잭션 끝날 때 변경 감지로 UPDATE
         order.setCookingMinutes(cookingMinutes);
 
-        eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_ACCEPTED, order, Map.of("cookingMinutes", cookingMinutes)));
+        // items: 매장 관리 서버(store-server)가 레시피대로 재고를 빼는 데 씀 (#36). 빼면 재고 차감이 멈추므로 지우지 말 것
+        eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_ACCEPTED, order,
+                Map.of("cookingMinutes", cookingMinutes, "items", acceptedItems(orderId))));
         return order;
     }
 
@@ -71,6 +75,14 @@ public class OwnerOrderChanger {
         order.setCookedAt(LocalDateTime.now());
         eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_COOKED, order, Map.of()));
         return order;
+    }
+
+    // 접수 이벤트에 담을 품목 [{menuId, quantity}]. 메뉴가 지워진 품목(menu = null)은 뺄 재료를 알 수 없어 제외
+    private List<Map<String, Object>> acceptedItems(Long orderId) {
+        return orderItemRepository.findByOrderId(orderId).stream()
+                .filter(item -> item.getMenu() != null)
+                .map(item -> Map.<String, Object>of("menuId", item.getMenu().getId(), "quantity", item.getQuantity()))
+                .toList();
     }
 
     // 없는 주문 404, 다른 가게 주문 403
