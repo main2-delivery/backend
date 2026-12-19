@@ -62,5 +62,13 @@ public class RecipeRepository {
         return jdbcClient.sql(sql).param(ingredientId).query(String.class).list();
     }
 
-
+    // [목적] 주문 차감용: 여러 메뉴의 레시피 줄을 한 번에 (재료 이름은 필요 없음)
+    //  삭제된 메뉴의 레시피도 포함 (접수 직전에 메뉴가 지워져도 만든 음식만큼은 빼야 함)
+    public List<RecipeLine> findLinesByMenuIds(List<Long> menuIds){
+        String sql = "SELECT menu_id, ingredient_id, quantity FROM " + TenantContext.table("recipe_item")
+                + " WHERE menu_id IN (:ids)";
+        return jdbcClient.sql(sql).param("ids", menuIds)
+                .query((rs, rowNum) -> new RecipeLine(rs.getLong("menu_id"), rs.getLong("ingredient_id"), rs.getLong("quantity")))
+                .list();
+    }
 }

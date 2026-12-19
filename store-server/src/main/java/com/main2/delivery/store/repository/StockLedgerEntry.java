@@ -27,4 +27,9 @@ public record StockLedgerEntry(
     public static StockLedgerEntry inbound(Long ingredientId, long quantity, long stockAfter, Long inboundId){
         return new StockLedgerEntry(ingredientId, LedgerType.INBOUND, quantity, stockAfter, null, inboundId, null);
     }
+
+    // [목적] 주문 차감: 쓴 양만큼 - , 어느 주문인지 (재고가 모자라면 stockAfter 가 마이너스일 수 있음)
+    public static StockLedgerEntry deduct(Long ingredientId, long quantity, long stockAfter, Long orderId){
+        return new StockLedgerEntry(ingredientId, LedgerType.DEDUCT, -quantity, stockAfter, null, null, orderId);
+    }
 }
