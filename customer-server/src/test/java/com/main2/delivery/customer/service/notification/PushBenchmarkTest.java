@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.TreeSet;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Semaphore;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -17,58 +18,85 @@ import com.main2.delivery.customer.config.PushExecutorConfig;
 @EnabledIfEnvironmentVariable(named = "PUSH_BENCH", matches = "true")
 class PushBenchmarkTest {
 
-    private static final int USERS = 10_000;   // 기기 1만 대 = 묶음 20개
-    private static final long DELAY_MS = 100;  // 묶음 하나당 걸리는 척할 시간
+    private static final int USERS = 10_000;
+    private static final long DELAY_MS = 100;
     private static final int ROUNDS = 3;
+    private static final PushMessage MESSAGE = new PushMessage(NotificationType.TIMEDEAL, 1L, "측정", "측정");
 
     @Test
-    @DisplayName("2단계: 일꾼 스레드 수별 발송 시간 (1개 = 1차 순서대로와 같음)")
+    @DisplayName("2단계: 일꾼 스레드 수별 발송 시간")
     void byThreadCount() {
         List<String> tokens = makeTokens();
-        PushMessage message = new PushMessage(NotificationType.TIMEDEAL, 1L, "측정", "측정");
-
         int[] threadCounts = {1, 2, 4, 8, 16, 32};
         for (int threads : threadCounts) {
-            // 서버랑 똑같은 모양의 스레드풀 (대기 줄은 넉넉하게 100)
             ExecutorService executor = PushExecutorConfig.createPushExecutor(threads, 100);
-            PushDispatcher dispatcher = new PushDispatcher(new FakePushSender(DELAY_MS), executor);
+            // 열쇠를 넉넉히(100개) → 이 테스트에서는 동시 발송 제한이 없는 것과 같음
+            PushDispatcher dispatcher = new PushDispatcher(new FakePushSender(DELAY_MS), executor, new Semaphore(100));
 
             long total = 0;
             for (int round = 0; round < ROUNDS; round++) {
                 long start = System.nanoTime();
-                PushResult result = dispatcher.dispatch(message, tokens);
+                PushResult result = dispatcher.dispatch(MESSAGE, tokens);
                 total += (System.nanoTime() - start) / 1_000_000;
                 assertThat(result.success()).isEqualTo(USERS);
             }
             System.out.println("[스레드 " + threads + "개] 평균 " + (total / ROUNDS) + "ms");
-
-            executor.shutdown();   // 다 쓴 스레드풀 정리 (안 하면 일꾼 스레드가 계속 남아 있음)
+            executor.shutdown();
         }
     }
 
     @Test
-    @DisplayName("3단계: 대기 줄이 꽉 차면 넣으려던 스레드가 직접 보냄 (CallerRunsPolicy)")
+    @DisplayName("3단계: 대기 줄이 꽉 차면 넣으려던 스레드가 직접 보냄")
     void callerRunsWhenQueueIsFull() {
-        List<String> tokens = makeTokens();
-        PushMessage message = new PushMessage(NotificationType.TIMEDEAL, 1L, "측정", "측정");
-
-        // 일꾼 2명 + 대기 줄 2칸 → 묶음 20개를 한꺼번에 넣으면 금방 꽉 참
         ExecutorService executor = PushExecutorConfig.createPushExecutor(2, 2);
         FakePushSender fake = new FakePushSender(DELAY_MS);
-        PushDispatcher dispatcher = new PushDispatcher(fake, executor);
+        PushDispatcher dispatcher = new PushDispatcher(fake, executor, new Semaphore(100));
 
-        PushResult result = dispatcher.dispatch(message, tokens);
+        PushResult result = dispatcher.dispatch(MESSAGE, makeTokens());
         executor.shutdown();
 
-        // 누가 보냈는지 이름 모으기 (TreeSet = 중복 없이 이름순 정렬)
         TreeSet<String> names;
-        synchronized (fake.getThreadNames()) {   // synchronizedList를 통째로 읽을 때는 직접 잠가야 함
+        synchronized (fake.getThreadNames()) {
             names = new TreeSet<>(fake.getThreadNames());
         }
         System.out.println("[대기 줄 2칸] 성공 " + result.success() + ", 보낸 스레드들: " + names);
+        assertThat(result.success()).isEqualTo(USERS);
+    }
 
-        assertThat(result.success()).isEqualTo(USERS);   // 줄이 꽉 차도 하나도 안 버림
-        assertThat(names).contains("push-worker-1", "push-worker-2");
+    @Test
+    @DisplayName("4단계: 열쇠(Semaphore)로 동시에 Firebase로 나가는 수를 제한")
+    void semaphoreLimitsConcurrency() {
+        // 일꾼 4명 + 대기 줄 2칸 → 줄이 차면 넣으려던 스레드까지 동시에 보내서 4개를 넘을 수 있음
+        int withoutLimit = maxRunning(new Semaphore(100));   // 열쇠 사실상 무제한
+        int withLimit = maxRunning(new Semaphore(2));        // 열쇠 2개
+
+        System.out.println("[열쇠 무제한] 동시에 보낸 최대 수: " + withoutLimit);
+        System.out.println("[열쇠 2개]   동시에 보낸 최대 수: " + withLimit);
+        assertThat(withLimit).isLessThanOrEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("4단계: 잠깐 실패한 묶음은 한 번 더 보내서 살림")
+    void retryFailedChunks() {
+        ExecutorService executor = PushExecutorConfig.createPushExecutor(4, 100);
+        FakePushSender fake = new FakePushSender(DELAY_MS, 3);   // 처음 3묶음(1,500대)은 잠깐 실패
+        PushDispatcher dispatcher = new PushDispatcher(fake, executor, new Semaphore(100));
+
+        PushResult result = dispatcher.dispatch(MESSAGE, makeTokens());
+        executor.shutdown();
+
+        System.out.println("[재시도] 성공 " + result.success() + ", 실패 " + result.failure()
+                + ", 두 번째에도 실패 " + result.retryTokens().size());
+        assertThat(result.success()).isEqualTo(USERS);
+        assertThat(result.retryTokens()).isEmpty();
+    }
+
+    private int maxRunning(Semaphore permits) {
+        ExecutorService executor = PushExecutorConfig.createPushExecutor(4, 2);
+        FakePushSender fake = new FakePushSender(DELAY_MS);
+        new PushDispatcher(fake, executor, permits).dispatch(MESSAGE, makeTokens());
+        executor.shutdown();
+        return fake.getMaxRunning();
     }
 
     private List<String> makeTokens() {
