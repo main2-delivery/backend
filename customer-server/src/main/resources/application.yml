@@ -45,6 +45,7 @@ spring:
 
 internal:
   api-key: ${INTERNAL_API_KEY:local-internal-key}
+  ml-base-url: ${ML_BASE_URL:http://localhost:8090}   # ml-python (음성 주문 에이전트)
   owner-base-url: ${OWNER_BASE_URL:http://localhost:8082}
 
 # 주소 → 좌표 변환 (common GeoCodingService). 키는 .env 의 KAKAO_REST_API_KEY, 없으면 변환 실패로 처리
