@@ -1,13 +1,17 @@
 package com.main2.delivery.customer.service.notification;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
-// 측정용 가짜 발송기: FCM에 진짜로 보내지 않고, 정해진 시간만큼 기다렸다가 전부 성공 처리
-// PushSender 약속을 지키니까 PushDispatcher 입장에서는 진짜와 구별이 안 됨 (다형성)
+// 측정용 가짜 발송기: 정해진 시간만큼 기다렸다가 전부 성공 처리
+// 2차 추가: 어느 스레드가 보냈는지 이름을 적어 둠 → push-worker-1, 2 ... 가 나눠서 했는지 눈으로 확인
 public class FakePushSender implements PushSender {
 
-    private final long delayMs;   // 묶음 하나 보내는 데 걸리는 척할 시간 (FCM 응답 시간 흉내)
+    private final long delayMs;
+    // 여러 일꾼 스레드가 동시에 이름을 적는 리스트
+    // 그냥 ArrayList에 동시에 add하면 깨질 수 있어서 synchronizedList로 감쌈 (3차에서 직접 깨지는 걸 봄)
+    private final List<String> threadNames = Collections.synchronizedList(new ArrayList<>());
 
     public FakePushSender(long delayMs) {
         this.delayMs = delayMs;
@@ -20,16 +24,17 @@ public class FakePushSender implements PushSender {
 
     @Override
     public PushResult sendChunk(PushMessage message, List<String> tokens) {
+        threadNames.add(Thread.currentThread().getName());   // 지금 이 일을 하는 스레드 이름
         try {
-            // Thread.sleep = 지금 이 코드를 돌리는 스레드를 정해진 시간 동안 멈춤
-            // 멈춘 동안 CPU는 안 쓰고 기다리기만 함 → FCM 서버 응답을 기다리는 것과 같은 성질 (I/O 대기)
-            Thread.sleep(delayMs);
+            Thread.sleep(delayMs);   // FCM 응답 기다리는 척
         } catch (InterruptedException e) {
-            // InterruptedException = 자는 동안 다른 스레드가 "그만 일어나"(interrupt)라고 깨우면 생기는 checked 예외
-            // 잡으면 interrupt 표시가 지워지므로 다시 켜 둠 → 위쪽 코드가 "중간에 멈추라는 신호가 있었다"는 걸 알 수 있게 (2차 종료 처리와 연결)
             Thread.currentThread().interrupt();
             return new PushResult(0, tokens.size(), new ArrayList<>());
         }
         return new PushResult(tokens.size(), 0, new ArrayList<>());
+    }
+
+    public List<String> getThreadNames() {
+        return threadNames;
     }
 }

@@ -2,47 +2,72 @@ package com.main2.delivery.customer.service.notification;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Future;
 
 import org.springframework.stereotype.Component;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
-// 토큰 전체를 500개씩 잘라서 PushSender에 넘기고 결과를 합치는 클래스
-// 1차: 묶음을 하나씩 "순서대로" 보냄
-// 2차: 이 클래스만 고쳐서 여러 스레드가 동시에 보내게 바꿈
+// 토큰 전체를 500개씩 잘라서 → 스레드풀 일꾼들이 "동시에" 보내게 하고 → 결과를 합치는 클래스
+// 1차: for문 안에서 하나 보내고 기다리고, 하나 보내고 기다리고 (순서대로)
+// 2차: for문에서는 일을 줄에 세워 두기만 하고, 기다리는 건 다 세운 "다음에" 한꺼번에
+@Slf4j
 @Component
-@RequiredArgsConstructor   // final 필드를 받는 생성자를 롬복이 만들어 줌 → 스프링이 그 생성자로 PushSender를 넣어 줌 (생성자 주입)
+@RequiredArgsConstructor
 public class PushDispatcher {
 
-    // FCM multicast 한 번에 보낼 수 있는 최대 기기 수 (FCM 규칙)
     public static final int MULTICAST_LIMIT = 500;
 
-    // 타입은 인터페이스(PushSender)
-    // 서버에서는 FcmPushSender가, 테스트에서는 FakePushSender가 들어옴 (다형성)
     private final PushSender pushSender;
+    // 스프링 보관함에 있는 스레드풀 (PushExecutorConfig.pushExecutor가 만든 것)
+    // 필드 이름을 @Bean 메서드 이름(pushExecutor)과 똑같이 맞춰 둠 → 스프링이 이름으로도 찾아 줌
+    private final ExecutorService pushExecutor;
 
     public PushResult dispatch(PushMessage message, List<String> tokens) {
+
+        // [1] 묶음마다 일을 만들어서 스레드풀에 맡김 (submit)
+        // submit은 기다리지 않고 바로 Future(나중에 결과 받을 영수증)를 돌려줌
+        List<Future<PushResult>> futures = new ArrayList<>();
+        List<Integer> chunkSizes = new ArrayList<>();   // 묶음이 통째로 실패했을 때 실패 수를 세려고 크기를 기억
+
+        for (int from = 0; from < tokens.size(); from += MULTICAST_LIMIT) {
+            int to = Math.min(from + MULTICAST_LIMIT, tokens.size());
+            List<String> chunk = new ArrayList<>(tokens.subList(from, to));   // 묶음 복사 (일꾼마다 자기 것만 갖게)
+
+            futures.add(pushExecutor.submit(new PushChunkTask(pushSender, message, chunk)));
+            chunkSizes.add(chunk.size());
+        }
+
+        // [2] 영수증을 하나씩 내밀고 결과 받기 (get)
+        // get = 그 일이 끝날 때까지 기다렸다가 결과를 꺼냄
+        // 일들은 [1]에서 이미 동시에 돌고 있으니까, 여기서 기다리는 시간은 "제일 늦게 끝나는 일" 정도
+        // ※ [1] for문 안에서 submit 바로 다음에 get을 하면? → 하나 끝날 때까지 기다리니까 다시 순서대로가 됨
         int success = 0;
         int failure = 0;
         List<String> expiredTokens = new ArrayList<>();
 
-        // from = 이번 묶음의 시작 위치. 0, 500, 1000 ... 으로 500씩 늘어남
-        for (int from = 0; from < tokens.size(); from += MULTICAST_LIMIT) {
-            // to = 이번 묶음의 끝 위치 (마지막 묶음은 500개가 안 될 수 있어서 둘 중 작은 값)
-            int to = Math.min(from + MULTICAST_LIMIT, tokens.size());
+        for (int i = 0; i < futures.size(); i++) {
+            try {
+                PushResult result = futures.get(i).get();
+                // 합치기는 이 스레드 하나만 함 → 여러 스레드가 같은 변수를 건드리지 않아서 안전
+                success += result.success();
+                failure += result.failure();
+                expiredTokens.addAll(result.expiredTokens());
 
-            // subList(from, to) = 원본 리스트의 from ~ to-1 구간을 "보여 주는 창문"
-            // 창문은 원본과 연결돼 있어서 원본이 바뀌면 같이 꼬임
-            // → new ArrayList<>(...)로 복사해서 이 묶음만의 독립된 리스트로 만듦 (2차에서 다른 스레드에 넘길 거라 중요)
-            List<String> chunk = new ArrayList<>(tokens.subList(from, to));
+            } catch (ExecutionException e) {
+                // 일꾼 쪽에서 예상 못 한 에러가 남 → 진짜 원인은 e.getCause() 안에 들어 있음
+                log.warn("푸시 묶음 작업 실패", e.getCause());
+                failure += chunkSizes.get(i);
 
-            // 묶음 하나 보내기. 응답이 올 때까지 여기서 멈춰 있음 → 묶음이 20개면 20번 기다림
-            PushResult result = pushSender.sendChunk(message, chunk);
-
-            // 결과 합치기
-            success += result.success();
-            failure += result.failure();
-            expiredTokens.addAll(result.expiredTokens());
+            } catch (InterruptedException e) {
+                // 기다리는 중에 "그만 멈춰"(interrupt) 신호를 받음 (서버 종료 등)
+                // 신호를 지우지 않고 다시 켜 두고 반복을 멈춤
+                Thread.currentThread().interrupt();
+                break;
+            }
         }
         return new PushResult(success, failure, expiredTokens);
     }
