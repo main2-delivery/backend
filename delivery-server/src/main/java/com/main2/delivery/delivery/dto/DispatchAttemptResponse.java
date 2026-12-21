@@ -24,6 +24,7 @@ public class DispatchAttemptResponse {
     private String result; // ACCEPTED / REJECTED
     private String reason; // FAULT / LOW_BATTERY / NO_RESPONSE (수락이면 null)
     private int distanceM; // 로봇 → 가게 직선거리
+    private String dispatchMethod; // 배차 방식 NEAREST / HUNGARIAN (#39)
     private LocalDateTime attemptedAt;
 
     public static DispatchAttemptResponse from(DispatchAttemptEntity attempt) {
@@ -37,6 +38,7 @@ public class DispatchAttemptResponse {
                 .result(attempt.getResult().name())
                 .reason(attempt.getReason() == null ? null : attempt.getReason().name())
                 .distanceM(attempt.getDistanceM())
+                .dispatchMethod(attempt.getDispatchMethod())
                 .attemptedAt(attempt.getAttemptedAt())
                 .build();
     }
