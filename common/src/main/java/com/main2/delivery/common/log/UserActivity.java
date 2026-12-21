@@ -22,4 +22,6 @@ public @interface UserActivity {
     String detail() default "";                           // 부가 정보 SpEL. "#keyword". 개인정보·비밀번호는 넣지 말 것
 
     String userId() default "";                           // 로그인 정보가 없는 곳(MQ 핸들러)의 사용자 id SpEL. "#event.userId()"
+
+    String condition() default "";                        // 이 SpEL이 true일 때만 기록. 비면 항상. "#page == 0", "#event.eventType().name() == 'ORDER_REJECTED'"
 }
