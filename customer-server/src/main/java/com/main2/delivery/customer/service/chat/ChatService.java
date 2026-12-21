@@ -11,8 +11,8 @@ import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.RobotLocation;
 import com.main2.delivery.customer.client.chat.ChatAgentClient;
 import com.main2.delivery.customer.dto.chat.ChatAgentRequest;
-import com.main2.delivery.customer.dto.chat.ChatRequest;
 import com.main2.delivery.customer.dto.chat.ChatResponse;
+import com.main2.delivery.customer.dto.chat.FaqItem;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.RobotLocationCache;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
@@ -36,13 +36,19 @@ public class ChatService {
     private final RobotLocationCache robotLocationCache;
     private final ChatAgentClient chatAgentClient;
 
-    public ChatResponse ask(Long userId, ChatRequest req) {
+    // 질문 하나 → ml-python 답 (진행 중인 내 주문을 같이 보냄). 대화 보관은 ChatSessionService 가 함
+    public ChatResponse askAgent(Long userId, String question) {
         List<ChatAgentRequest.Order> orders = orderRepository
                 .findTop5ByUserIdAndStatusInOrderByIdDesc(userId, ACTIVE)
                 .stream()
                 .map(this::toChatOrder)
                 .toList();
-        return chatAgentClient.ask(new ChatAgentRequest(userId, req.message(), orders));
+        return chatAgentClient.ask(new ChatAgentRequest(userId, question, orders));
+    }
+
+    // 자주 묻는 질문 목록 (챗봇과 같은 정책 문서)
+    public List<FaqItem> faq() {
+        return chatAgentClient.faq();
     }
 
     // 주문 하나 → 챗봇에 넘길 요약 (추적 화면과 같은 값: 조리 완료 예정 시각, 로봇 기준 남은 시간)

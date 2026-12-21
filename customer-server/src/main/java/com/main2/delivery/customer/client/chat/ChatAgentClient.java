@@ -1,8 +1,10 @@
 package com.main2.delivery.customer.client.chat;
 
 import java.time.Duration;
+import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
@@ -10,6 +12,7 @@ import org.springframework.web.client.RestClientException;
 
 import com.main2.delivery.customer.dto.chat.ChatAgentRequest;
 import com.main2.delivery.customer.dto.chat.ChatResponse;
+import com.main2.delivery.customer.dto.chat.FaqItem;
 
 import lombok.extern.slf4j.Slf4j;
 
@@ -46,6 +49,20 @@ public class ChatAgentClient {
         } catch (RestClientException e) {
             log.warn("AI 상담 챗봇 호출 실패 userId={} : {}", request.userId(), e.getMessage());
             return ChatResponse.unavailable();
+        }
+    }
+
+    // 자주 묻는 질문 목록. 실패하면 빈 목록 (앱은 "불러오지 못했어요" 표시)
+    public List<FaqItem> faq() {
+        try {
+            List<FaqItem> items = restClient.get()
+                    .uri("/chat/faq")
+                    .retrieve()
+                    .body(new ParameterizedTypeReference<List<FaqItem>>() {});
+            return items != null ? items : List.of();
+        } catch (RestClientException e) {
+            log.warn("FAQ 조회 실패 : {}", e.getMessage());
+            return List.of();
         }
     }
 }
