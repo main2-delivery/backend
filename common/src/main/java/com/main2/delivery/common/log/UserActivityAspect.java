@@ -48,6 +48,12 @@ public class UserActivityAspect {
         if (type == ActivityType.NONE) {
             return;
         }
+
+        if (!activity.condition().isBlank()
+                && !Boolean.TRUE.equals(evaluator.evaluate(activity.condition(), joinPoint, result))) {
+            return;   // 조건이 false거나 계산 실패면 안 남김
+        }
+                
         try {
             Long userId = resolveUserId(joinPoint, activity, result);
             if (userId == null) {
