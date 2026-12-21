@@ -1,6 +1,7 @@
 package com.main2.delivery.customer.service.chat;
 
 import java.util.Map;
+import java.util.Optional;
 
 import org.springframework.stereotype.Service;
 
@@ -46,9 +47,10 @@ public class ChatActionService {
         }
         try {
             if (ChatAction.CANCEL_ORDER.equals(action.type())) {
-                return cancelable(userId, action.orderId())
-                        ? new ChatAction(ChatAction.CANCEL_ORDER, "주문 취소하기", action.orderId(), null, null, false)
-                        : null;
+                // 버튼 글자에 가게 이름·금액을 넣음 → 고객이 "어느 주문을 취소하는지" 눈으로 확인 (LLM 이 다른 주문을 골라도 드러남)
+                return pendingOrder(userId, action.orderId())
+                        .map(order -> new ChatAction(ChatAction.CANCEL_ORDER, cancelLabel(order), order.getId(), null, null, false))
+                        .orElse(null);
             }
             if (ChatAction.UPDATE_NOTIFICATION.equals(action.type())) {
                 return changeable(userId, action.setting(), action.enabled())
@@ -91,13 +93,21 @@ public class ChatActionService {
 
     // 이 사람 주문이고 접수 대기(PENDING)인지 (OrderCanceler 와 같은 기준)
     private boolean cancelable(Long userId, Long orderId) {
+        return pendingOrder(userId, orderId).isPresent();
+    }
+
+    // 이 사람의 접수 대기 주문 (가게 포함). 아니면 비어 있음
+    private Optional<OrderEntity> pendingOrder(Long userId, Long orderId) {
         if (orderId == null) {
-            return false;
+            return Optional.empty();
         }
-        return orderRepository.findByIdAndUserId(orderId, userId)
-                .map(OrderEntity::getStatus)
-                .filter(status -> status == OrderStatus.PENDING)
-                .isPresent();
+        return orderRepository.findWithStoreByIdAndUserId(orderId, userId)
+                .filter(order -> order.getStatus() == OrderStatus.PENDING);
+    }
+
+    // "BBQ치킨 패밀리타운점 21,000원 주문 취소하기"
+    private String cancelLabel(OrderEntity order) {
+        return order.getStore().getStoreName() + " " + String.format("%,d", order.getTotalPrice()) + "원 주문 취소하기";
     }
 
     // 아는 설정 이름이고, 지금 값과 다르게 바꾸는 건지
