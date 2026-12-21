@@ -78,6 +78,8 @@ management:
       percentiles-histogram:
         http.server.requests: true # 응답 시간 p95·p99 계산용
 ddip:
+  log:
+    mode: ${LOG_MODE:ASYNC}   # 감사·행동 로그 (#69) OFF / SYNC / ASYNC
   auth:
     dev-header:
       enabled: ${DEV_HEADER_ENABLED:false}   # 기본 꺼짐(쿠키 로그인). 로컬 .env에서만 true로 헤더 개발 가능. 배포에서는 절대 켜지 말 것
