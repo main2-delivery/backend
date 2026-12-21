@@ -1,6 +1,7 @@
 package com.main2.delivery.customer.repository.eta;
 
 import java.time.Duration;
+import java.time.Instant;
 import java.util.EnumMap;
 import java.util.Map;
 
@@ -22,11 +23,12 @@ public class EtaRedisRepository {
 
     private static final Duration BASE_TTL = Duration.ofHours(6);   // 완료 이벤트를 못 받아도 남지 않게
     private static final String CROSSWALKS = "cw";
+    private static final String STARTED_AT = "at";
 
     private final StringRedisTemplate redis;
 
     // 출발할 때 예측 묶음
-    public record Base(Map<EtaVariant, Double> predictions, int crosswalks) {
+    public record Base(Map<EtaVariant, Double> predictions, int crosswalks, Instant startedAt) {
     }
 
     public double factor(EtaVariant variant, Long storeId) {
@@ -41,11 +43,14 @@ public class EtaRedisRepository {
     }
 
     // 처음 한 번만 기록 (필드마다 HSETNX → 1초마다 불려도 첫 값 유지)
-    public void saveBaseIfAbsent(Long orderId, Map<EtaVariant, Double> predictions, int crosswalks) {
+    public void saveBaseIfAbsent(Long orderId, Map<EtaVariant, Double> predictions, int crosswalks, Instant measuredAt) {
         String key = baseKey(orderId);
         predictions.forEach((variant, seconds) ->
                 redis.opsForHash().putIfAbsent(key, variant.key(), String.valueOf(seconds)));
         redis.opsForHash().putIfAbsent(key, CROSSWALKS, String.valueOf(crosswalks));
+        if (measuredAt != null) {
+            redis.opsForHash().putIfAbsent(key, STARTED_AT, String.valueOf(measuredAt.toEpochMilli()));
+        }
         redis.expire(key, BASE_TTL);
     }
 
@@ -64,7 +69,10 @@ public class EtaRedisRepository {
             }
         }
         Object crosswalks = raw.get(CROSSWALKS);
-        return new Base(predictions, crosswalks == null ? 0 : Integer.parseInt(crosswalks.toString()));
+        Object startedAt = raw.get(STARTED_AT);
+        return new Base(predictions,
+                crosswalks == null ? 0 : Integer.parseInt(crosswalks.toString()),
+                startedAt == null ? null : Instant.ofEpochMilli(Long.parseLong(startedAt.toString())));
     }
 
     private String factorKey(EtaVariant variant, Long storeId) {
