@@ -12,6 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
+import com.main2.delivery.core.event.DeliveryRoute;
+import com.main2.delivery.owner.admin.dto.ActiveDeliveryResponse;
 import com.main2.delivery.owner.admin.dto.ActivityLogPageResponse;
 import com.main2.delivery.owner.admin.dto.ActivityLogResponse;
 import com.main2.delivery.owner.admin.dto.AdminRobotResponse;
@@ -34,6 +36,7 @@ public class AdminDashboardService {
     private static final int MAX_LIMIT = 200;
 
     private final AdminStatsRepository adminStatsRepository;
+    private final DeliveryRouteReader deliveryRouteReader;
 
     public DashboardSummaryResponse summary(LocalDate from, LocalDate to) {
         DateRange range = range(from, to);
@@ -49,6 +52,18 @@ public class AdminDashboardService {
                 .avgDeliveryMinutes(adminStatsRepository.avgDeliveryMinutes(range.start(), range.end()))
                 .robotCounts(adminStatsRepository.countRobotsByStatus())
                 .build();
+    }
+
+    // 진행 중 배달 + 지금 단계의 길 (관제 지도에 로봇별 가게·집·선)
+    public List<ActiveDeliveryResponse> activeDeliveries() {
+        List<AdminStatsRepository.ActiveDeliveryRow> rows = adminStatsRepository.findActiveDeliveries();
+        List<Long> ids = rows.stream()
+                .map(row -> row.deliveryId())
+                .toList();
+        Map<Long, DeliveryRoute> routes = deliveryRouteReader.findAll(ids);
+        return rows.stream()
+                .map(row -> ActiveDeliveryResponse.from(row, routes.get(row.deliveryId())))
+                .toList();
     }
 
     public List<AdminRobotResponse> robots() {
