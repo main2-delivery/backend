@@ -14,8 +14,12 @@ public record VoiceAgentResult(
         String question,          // 되묻기·이해 못 함일 때 앱에 보여 줄 말
         String source,            // agent / rules
         String fallbackReason,
-        Integer elapsedMs) {
+        Integer elapsedMs,
+        List<Choice> choices) {   // 되묻기 때 고를 가게 후보 (예: 근처 bhc 여러 지점)) {
 
     public record Item(Long menuId, Integer quantity) {
+    }
+
+    public record Choice(Long storeId, String storeName, Integer distanceM) {
     }
 }
