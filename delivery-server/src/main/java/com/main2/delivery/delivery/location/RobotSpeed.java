@@ -21,9 +21,18 @@ public class RobotSpeed {
         this.timeScale = timeScale;
     }
 
-    // 시연 속도 (m/s) = 실제 속도 x 배속
+    // 실제 속도 (m/s). 이동 시뮬레이터가 실제 시간 기준으로 계산할 때 (#121)
+    public double realMetersPerSecond(RobotType type) {
+        return type == RobotType.ROAD ? roadMps : sidewalkMps;
+    }
+
+    // 시연 속도 (m/s) = 실제 속도 x 배속. 남은 시간 계산용
     public double demoMetersPerSecond(RobotType type) {
-        double real = type == RobotType.ROAD ? roadMps : sidewalkMps;
-        return real * timeScale;
+        return realMetersPerSecond(type) * timeScale;
+    }
+
+    // 시연 배속. 실제 1초 = 시연 timeScale초
+    public double timeScale() {
+        return timeScale;
     }
 }

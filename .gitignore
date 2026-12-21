@@ -51,6 +51,7 @@ db_import/*
 !db_import/load_db.py
 !db_import/seed_demo.py
 !db_import/store_category.py
+!db_import/seed_activity.py
 
 ### Firebase 서비스 계정 키 (절대 올리지 않음) ###
 secrets/

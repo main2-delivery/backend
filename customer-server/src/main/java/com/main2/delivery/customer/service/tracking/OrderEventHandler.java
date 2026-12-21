@@ -1,7 +1,10 @@
 package com.main2.delivery.customer.service.tracking;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.customer.service.coupon.CouponRestorer;
 import com.main2.delivery.customer.service.eta.EtaCorrectionService;
+import com.main2.delivery.customer.service.timedeal.TimeDealService;
 
 import java.time.LocalDateTime;
 import java.time.ZoneId;
@@ -43,7 +46,11 @@ public class OrderEventHandler {
     private final OrderRepository orderRepository;
     private final CouponRestorer couponRestorer;
     private final EtaCorrectionService etaCorrectionService;
+    // DUDU-113 타임딜: 가게가 타임딜 주문을 거절하면 가게별 거절 횟수 기록
+    private final TimeDealService timeDealService;
 
+    @UserActivity(type = ActivityType.ORDER_REJECTED, targetId = "#event.orderId()", userId = "#event.userId()",
+            condition = "#event.eventType().name() == 'ORDER_REJECTED'")
     public void handle(OrderEvent event) {
         checkEvent(event);
 
@@ -63,12 +70,19 @@ public class OrderEventHandler {
                     couponRestorer.restore(event.orderId());
                     String reason = stringValue(event.payload(), "reason");
                     paymentRefundService.refundAll(event.orderId(), "업주 거절" + (reason == null ? "" : ": " + reason));
+                    // DUDU-113 타임딜: 타임딜 주문이면 가게별 거절 횟수 +1 (보상·수량 복구 없음)
+                    // 기록 실패가 환불 흐름을 막지 않게 따로 잡음
+                    try {
+                        timeDealService.recordReject(event.orderId());
+                    } catch (RuntimeException e) {
+                        log.warn("타임딜 거절 기록 실패 orderId={} : {}", event.orderId(), e.getMessage());
+                    }
                 }
                 // 배달 완료: 추적 화면 전달 + 이 가게 도착 예측 보정값 학습 (DUDU-41)
                 case DELIVERY_COMPLETED -> {
                     handleStatusChanged(event);
                     try {
-                        etaCorrectionService.onDelivered(event.orderId());
+                        etaCorrectionService.onDelivered(event.orderId(), event.occurredAt());
                     } catch (RuntimeException e) {
                         log.warn("도착 예측 보정 실패 orderId={} : {}", event.orderId(), e.getMessage());   // 보정 실패가 완료 처리를 막지 않게
                     }

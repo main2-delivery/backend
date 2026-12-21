@@ -14,4 +14,7 @@ public interface OwnerRepository extends JpaRepository<OwnerEntity, Long> {
 
     // 로그인 
     Optional<OwnerEntity> findByLoginId(String loginId);
+
+    // 관리자 화면 접근 확인 (#53)
+    boolean existsByIdAndAdminTrue(Long id);
 }

@@ -9,6 +9,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.common.response.ApiResponse;
@@ -29,6 +31,7 @@ public class StoreController {
 
     // [1] 배달 가능 가게 목록
     // sort: DEFAULT(추천순) / DISTANCE / RATING / DELIVERY_FEE. 없거나 모르는 값이면 추천순 (DUDU-38)
+    @UserActivity(type = ActivityType.STORE_LIST_VIEW, targetId = "#categoryId", detail = "#sort", condition = "#page == 0")
     @GetMapping
     public ApiResponse<List<StoreListResponse>> findStores(
             @AuthenticationPrincipal LoginUser loginUser,
@@ -45,6 +48,7 @@ public class StoreController {
     }
 
     // [2] 가게 상세 (로그인 없이 가능)
+    @UserActivity(type = ActivityType.STORE_VIEW, targetId = "#storeId")
     @GetMapping("/{storeId}")
     public ApiResponse<StoreDetailResponse> findStoreDetail(@PathVariable Long storeId) {
         return ApiResponse.ok(storeService.findStoreDetail(storeId));

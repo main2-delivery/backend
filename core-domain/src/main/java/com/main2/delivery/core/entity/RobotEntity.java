@@ -77,4 +77,14 @@ public class RobotEntity extends BaseTimeEntity{
         this.lat = lat;
         this.lng = lng;
     }
+
+    // 고장: 배차 명령을 고장으로 거절한 로봇은 정비 상태로 (#111)
+    public void breakDown(){
+        this.status = RobotStatus.MAINTENANCE;
+    }
+
+    // 수리 완료: 정비 → 대기 (#111)
+    public void repair(){
+        this.status = RobotStatus.IDLE;
+    }
 }

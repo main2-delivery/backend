@@ -8,6 +8,7 @@ import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.repository.order.ProcessedEventRepository;
 import com.main2.delivery.owner.service.order.OrderSseService;
 import com.main2.delivery.owner.service.order.OwnerOrderService;
+import com.main2.delivery.owner.service.settlement.SettlementRecorder;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Component;
@@ -22,6 +23,7 @@ public class OrderEventHandler {
     private final ProcessedEventRepository processedEventRepository;
     private final OwnerOrderService ownerOrderService;
     private final OrderSseService orderSseService;
+    private final SettlementRecorder settlementRecorder;
 
     public void handle(OrderEvent event) {
         log.info("주문 이벤트 수신 eventId={} type={} orderId={} storeId={}",
@@ -34,11 +36,18 @@ public class OrderEventHandler {
             return;
         }
 
-        switch (event.eventType()) {
-            case ORDER_CREATED -> handleCreated(event);
-            case ORDER_CANCELED -> handleCanceled(event);
-            case DELIVERY_ASSIGNED, DELIVERY_STARTED, DELIVERY_COMPLETED -> handleDeliveryChanged(event);
-            default -> log.warn("업주 서버가 처리하지 않는 이벤트 type={}", event.eventType());
+        // 처리 중 실패하면 기록을 지우고 예외를 다시 던짐 → MQ가 재시도할 때 다시 처리됨 (#106)
+        try {
+            switch (event.eventType()) {
+                case ORDER_CREATED -> handleCreated(event);
+                case ORDER_CANCELED -> handleCanceled(event);
+                case DELIVERY_ASSIGNED, DELIVERY_STARTED -> handleDeliveryChanged(event);
+                case DELIVERY_COMPLETED -> handleDeliveryCompleted(event);
+                default -> log.warn("업주 서버가 처리하지 않는 이벤트 type={}", event.eventType());
+            }
+        } catch (RuntimeException e) {
+            processedEventRepository.unmark(event.eventId());
+            throw e;
         }
     }
 
@@ -67,7 +76,14 @@ public class OrderEventHandler {
         orderSseService.push(event.storeId(), "order-status", OrderStatusResponseDto.builder()
                 .orderId(event.orderId())
                 .status(event.status().name())
-                .build());  
+                .build());
+    }
+
+    // 배달 완료 (DUDU-114): 주문판 카드 갱신 + 정산 원장 한 줄 저장
+    // 정산 저장이 실패하면 예외가 위로 올라가 처리 기록이 지워지고, MQ 재시도 때 다시 저장함
+    private void handleDeliveryCompleted(OrderEvent event) {
+        handleDeliveryChanged(event);
+        settlementRecorder.record(event.orderId());
     }
 
     private void checkEvent(OrderEvent event) {

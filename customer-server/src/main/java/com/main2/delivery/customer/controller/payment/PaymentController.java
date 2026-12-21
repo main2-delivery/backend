@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.payment.PaymentConfirmRequest;
@@ -21,6 +23,7 @@ public class PaymentController {
     private final PaymentService paymenyService;
 
     // [1] 결제 승인 (토스 결제창 successUrl에서 받은 paymentKey-orderId-amount)
+    @UserActivity(type = ActivityType.NONE, failType = ActivityType.PAYMENT_FAIL)
     @PostMapping ("/confirm")
     public ApiResponse<PaymentConfirmResponse> confirm(
             @AuthenticationPrincipal LoginUser loginUser,

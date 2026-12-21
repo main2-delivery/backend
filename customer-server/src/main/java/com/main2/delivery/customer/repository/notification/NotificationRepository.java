@@ -18,4 +18,7 @@ public interface NotificationRepository extends JpaRepository<NotificationEntity
 
     // 안 읽은 알림 개수 (앱 종 아이콘 숫자)
     long countByUserIdAndReadFalse(Long userId);
+
+    // 같은 이벤트로 이미 만든 알림이 있는지 (리뷰 요청을 두 번 보내지 않게)
+    boolean existsByEventId(String eventId);
 }

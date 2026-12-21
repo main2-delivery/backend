@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.core.event.OrderEventNotifier;
@@ -16,6 +17,7 @@ import lombok.extern.slf4j.Slf4j;
 // 고객 서버는 추적 화면(order-status), 업주 서버는 주문판에 반영
 @Slf4j
 @Component
+@ConditionalOnProperty(name = "ddip.mq.enabled", havingValue = "false", matchIfMissing = true)
 public class RestOrderEventNotifier implements OrderEventNotifier {
 
     private final RestClient customerClient;

@@ -12,6 +12,9 @@ public record RobotLocation(
         double lng,
         String phase,            // TO_STORE(가게로 가는 중) / TO_CUSTOMER(고객에게 가는 중)
         long remainingSeconds,   // 고객 집 도착까지 남은 시간(초). 시연 배속 기준
+        double routeRemainingMeters,     // 고객 집까지 남은 거리 - 경로(티맵)를 따라 (도착 예측 비교 P2·P3)
+        double straightRemainingMeters,  // 고객 집까지 남은 거리 - 직선 (도착 예측 비교 P1)
+        int remainingCrosswalks,         // 고객 집까지 남은 횡단보도 수 (P3). 횡단보도 정보가 없으면 0
         Instant measuredAt       // 위치를 잰 시각. 실제 GPS가 붙으면 순서 뒤바뀜 처리에 씀
 ) {
     public static final String CHANNEL = "ddip:robot-location";

@@ -1,5 +1,7 @@
 package com.main2.delivery.customer.service.auth;
 
+import java.time.LocalDateTime;
+import java.time.ZoneId;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -22,6 +24,8 @@ public class CustomerAuthService {
 
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
+
+    private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 
     // 회원가입
     @Transactional 
@@ -49,6 +53,14 @@ public class CustomerAuthService {
             .name(req.getName().trim())
             .nickname(nickname)
             .build();
+            // 혜택 알림 선택 동의 (동의 시각 = 가입 시각)
+            if (req.isMarketingPush()) {
+                LocalDateTime now = LocalDateTime.now(SEOUL).withNano(0);
+                user.changeMarketingPush(true, now);
+                if (req.isNightPush()) {
+                    user.changeNightPush(true, now);
+                }
+            }
         try{
             userRepository.saveAndFlush(user);      // UNIQUE 위반을 여기서 바로 확인 (커밋 때까지 미루지 않음)
         }catch(DataIntegrityViolationException e){
