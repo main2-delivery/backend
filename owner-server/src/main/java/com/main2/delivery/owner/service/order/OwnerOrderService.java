@@ -1,6 +1,7 @@
 package com.main2.delivery.owner.service.order;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
 import com.main2.delivery.core.entity.OrderStatus;
@@ -41,6 +42,7 @@ public class OwnerOrderService {
     private final StoreOwnershipChecker storeOwnershipChecker;
     private final OwnerOrderChanger ownerOrderChanger;
     private final OrderSseService orderSseService;
+    private final SimulationSpeed simulationSpeed;
 
     // 1. 진행 중 주문 (화면을 새로 열거나 SSE 가 다시 붙었을 때)
     @Transactional(readOnly = true)
@@ -71,7 +73,8 @@ public class OwnerOrderService {
 
 
         try {
-            return OrderStatusResponseDto.from(ownerOrderChanger.accept(ownerId, orderId, minutes), minutes);
+            return OrderStatusResponseDto.from(ownerOrderChanger.accept(ownerId, orderId, minutes), minutes,
+                    simulationSpeed.speed());
         } catch (ObjectOptimisticLockingFailureException e) {
             throw new BusinessException(OwnerErrorCode.ORDER_CONCURRENT_UPDATE);
         }
@@ -106,7 +109,7 @@ public class OwnerOrderService {
         if (order == null) {
             return null;
         }
-        return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId));
+        return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId), simulationSpeed.speed());
     }
 
     // 주문들의 메뉴를 IN 쿼리 한 번으로 가져와 주문별로 묶는다 (N+1 방지)
@@ -118,8 +121,9 @@ public class OwnerOrderService {
             orderItemRepository.findByOrderIdIn(orderIds).forEach(item ->
                     itemsByOrder.computeIfAbsent(item.getOrder().getId(), key -> new ArrayList<>()).add(item));
         }
+        double speed = simulationSpeed.speed();   // 시연 배속 (DUDU-58). 목록 안에서 같은 값을 쓰게 한 번만 읽음
         List<OwnerOrderResponseDto> result = new ArrayList<>();
-        orders.forEach(order -> result.add(OwnerOrderResponseDto.from(order, itemsByOrder.getOrDefault(order.getId(), List.of()))));
+        orders.forEach(order -> result.add(OwnerOrderResponseDto.from(order, itemsByOrder.getOrDefault(order.getId(), List.of()), speed)));
         return result;
     }
 }

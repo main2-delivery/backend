@@ -76,4 +76,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
     List<Object[]> findCookTimes(@Param("storeId") Long storeId,
                                  @Param("start") LocalDateTime start,
                                  @Param("end") LocalDateTime end);
+
+    // 시연 배속 바꾸기 전 확인 (DUDU-58): 조리 중(접수·조리) 주문이 하나라도 있나
+    boolean existsByStatusIn(Collection<OrderStatus> statuses);
 }

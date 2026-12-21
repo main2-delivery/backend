@@ -1,5 +1,6 @@
 package com.main2.delivery.owner.admin;
 
+import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -59,6 +60,20 @@ public class AdminStatsRepository {
                 Double.class, start, end);
     }
 
+    // 수수료 수익 = 중개 수수료만 (결제 수수료는 PG사 몫, 부가세는 나라 몫이라 플랫폼 수익이 아님)
+    // order_settlement 는 배달 완료된 주문만 한 줄씩 (#114) → 기간 기준은 배달 완료 시각(delivered_at)
+    public CommissionTotal sumCommission(LocalDateTime start, LocalDateTime end) {
+        RowMapper<CommissionTotal> mapper = (rs, rowNum) -> new CommissionTotal(rs.getLong("cnt"), rs.getLong("fee"));
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) AS cnt, COALESCE(SUM(commission_fee), 0) AS fee FROM order_settlement "
+                        + "WHERE delivered_at >= ? AND delivered_at < ?",
+                mapper, start, end);
+    }
+
+    // 건수·합계를 한 번에 돌려주려고 (쿼리 한 번)
+    public record CommissionTotal(long count, long fee) {
+    }
+
     public Map<String, Long> countRobotsByStatus() {
         return countBy("SELECT status AS k, COUNT(*) AS c FROM robot GROUP BY status");
     }
@@ -77,6 +92,37 @@ public class AdminStatsRepository {
                 .build();
         return jdbcTemplate.query(
                 "SELECT robot_id, name, type, status, lat, lng, battery FROM robot ORDER BY robot_id", mapper);
+    }
+
+    // ===== 진행 중 배달 (관제 경로 표시) =====
+    // 배차 대기·가게로·고객에게. idx_delivery_status(status, created_at) 범위로 읽음
+    // 로봇은 배차 전이면 없어서 LEFT JOIN
+    public List<ActiveDeliveryRow> findActiveDeliveries() {
+        String sql = "SELECT d.delivery_id, d.order_id, d.status, d.robot_id, r.name AS robot_name, s.store_name, "
+                + "d.pickup_lat, d.pickup_lng, d.dropoff_lat, d.dropoff_lng "
+                + "FROM delivery d "
+                + "JOIN orders o ON o.order_id = d.order_id "
+                + "JOIN store s ON s.store_id = o.store_id "
+                + "LEFT JOIN robot r ON r.robot_id = d.robot_id "
+                + "WHERE d.status IN ('WAITING', 'ASSIGNED', 'DELIVERING') "
+                + "ORDER BY d.delivery_id";
+        RowMapper<ActiveDeliveryRow> mapper = (rs, rowNum) -> new ActiveDeliveryRow(
+                rs.getLong("delivery_id"),
+                rs.getLong("order_id"),
+                rs.getString("status"),
+                rs.getObject("robot_id") == null ? null : rs.getLong("robot_id"),
+                rs.getString("robot_name"),
+                rs.getString("store_name"),
+                rs.getBigDecimal("pickup_lat"),
+                rs.getBigDecimal("pickup_lng"),
+                rs.getBigDecimal("dropoff_lat"),
+                rs.getBigDecimal("dropoff_lng"));
+        return jdbcTemplate.query(sql, mapper);
+    }
+
+    // 쿼리 한 줄 (응답 DTO는 여기에 Redis 경로를 붙여서 만듦)
+    public record ActiveDeliveryRow(Long deliveryId, Long orderId, String status, Long robotId, String robotName,
+            String storeName, BigDecimal pickupLat, BigDecimal pickupLng, BigDecimal dropoffLat, BigDecimal dropoffLng) {
     }
 
     // ===== 배차 방식 비교 =====

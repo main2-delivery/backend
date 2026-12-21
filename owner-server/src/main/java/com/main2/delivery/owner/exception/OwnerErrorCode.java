@@ -56,7 +56,10 @@ public enum OwnerErrorCode implements ErrorCode {
     SALES_INVALID_PERIOD(HttpStatus.BAD_REQUEST, "조회 기간은 시작일이 종료일보다 늦을 수 없고, 최대 366일입니다."),
     SALES_INVALID_UNIT(HttpStatus.BAD_REQUEST, "단위는 day, week, month 중 하나입니다."),
     SALES_INVALID_LIMIT(HttpStatus.BAD_REQUEST, "limit은 1~50으로 입력해 주세요."),
-    DELIVERY_SERVER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "배달 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요.");
+    SIMULATION_INVALID_SPEED(HttpStatus.BAD_REQUEST, "배속은 1~60 사이로 입력해 주세요."),
+    SIMULATION_COOKING_IN_PROGRESS(HttpStatus.CONFLICT, "조리 중인 주문이 있어 배속을 바꿀 수 없습니다. 조리가 끝난 뒤 바꿔 주세요."),
+    DELIVERY_SERVER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "배달 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."),
+    MONITORING_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "모니터링 서버에 연결할 수 없습니다.");
 
     private final HttpStatus status;
     private final String message;

@@ -5,10 +5,12 @@ import java.util.List;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.customer.dto.voice.VoiceAgentRequest;
+import com.main2.delivery.customer.dto.voice.VoiceNearbyStore;
 import com.main2.delivery.customer.service.voice.VoiceOrderService;
 
 import lombok.RequiredArgsConstructor;
@@ -24,5 +26,11 @@ public class InternalVoiceController {
     @GetMapping("/stores/{storeId}/menus")
     public ApiResponse<List<VoiceAgentRequest.Menu>> menus(@PathVariable Long storeId) {
         return ApiResponse.ok(voiceOrderService.menusForAgent(storeId));
+    }
+
+    // 에이전트 도구 search_nearby: 이 고객 주소로 배달 가능한 가게 전체에서 가게·메뉴 이름으로 찾기
+    @GetMapping("/search")
+    public ApiResponse<List<VoiceNearbyStore>> search(@RequestParam Long userId, @RequestParam String q) {
+        return ApiResponse.ok(voiceOrderService.searchForAgent(userId, q));
     }
 }

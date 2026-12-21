@@ -78,6 +78,10 @@ management:
       percentiles-histogram:
         http.server.requests: true # 응답 시간 p95·p99 계산용
 ddip:
+  monitoring:
+    prometheus-base-url: ${PROMETHEUS_BASE_URL:http://localhost:9090}   # 관리자 모니터링 (#53). 배포: infra 사설 IP:9090
+  simulation:
+    speed: ${SIM_SPEED:1}   # 시연 배속 시작값 (DUDU-58). 배포 기본 1, 실행 중 변경은 관리자 화면 → Redis ddip:sim:speed
   log:
     mode: ${LOG_MODE:ASYNC}   # 감사·행동 로그 (#69) OFF / SYNC / ASYNC
   auth:
