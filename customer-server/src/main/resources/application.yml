@@ -12,7 +12,7 @@ spring:
       pool:
         size: 3
       thread-name-prefix: sched-   # 로그에 [sched-1] 처럼 찍혀서 어느 스레드가 돌렸는지 보임
-  # (아래 config:, datasource: ... 는 그대로)
+  # backend/.env 를 읽음 (bootRun 은 모듈 폴더에서 실행되므로 ../.env 도 함께 지정)
   config:
     import: optional:file:.env[.properties],optional:file:../.env[.properties]
   datasource:
