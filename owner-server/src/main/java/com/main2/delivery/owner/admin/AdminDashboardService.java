@@ -37,11 +37,14 @@ public class AdminDashboardService {
 
     public DashboardSummaryResponse summary(LocalDate from, LocalDate to) {
         DateRange range = range(from, to);
+        AdminStatsRepository.CommissionTotal commission = adminStatsRepository.sumCommission(range.start(), range.end());
         return DashboardSummaryResponse.builder()
                 .from(range.from())
                 .to(range.to())
                 .orderCounts(adminStatsRepository.countOrdersByStatus(range.start(), range.end()))
                 .sales(adminStatsRepository.sumSales(range.start(), range.end()))
+                .commissionRevenue(commission.fee())
+                .settledCount(commission.count())
                 .deliveryCounts(adminStatsRepository.countDeliveriesByStatus(range.start(), range.end()))
                 .avgDeliveryMinutes(adminStatsRepository.avgDeliveryMinutes(range.start(), range.end()))
                 .robotCounts(adminStatsRepository.countRobotsByStatus())
