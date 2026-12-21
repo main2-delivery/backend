@@ -12,6 +12,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.jwt.AuthCookies;
 import com.main2.delivery.common.security.jwt.IssuedTokens;
@@ -84,6 +86,7 @@ public class CustomerAuthController {
     }
 
     // 내 정보: 쿠키 로그인으로 들어온 사용자
+    @UserActivity(type = ActivityType.APP_OPEN)
     @GetMapping("/me")
     public ApiResponse<CustomerMeResponse> me(@AuthenticationPrincipal LoginUser user){
         return ApiResponse.ok(customerAuthService.me(user.id()));
