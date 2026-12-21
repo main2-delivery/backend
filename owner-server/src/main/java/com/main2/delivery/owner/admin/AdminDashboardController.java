@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.main2.delivery.common.response.ApiResponse;
+import com.main2.delivery.owner.admin.dto.ActiveDeliveryResponse;
 import com.main2.delivery.owner.admin.dto.ActivityLogPageResponse;
 import com.main2.delivery.owner.admin.dto.AdminRobotResponse;
 import com.main2.delivery.owner.admin.dto.DashboardSummaryResponse;
@@ -34,6 +35,12 @@ public class AdminDashboardController {
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
         return ApiResponse.ok(adminDashboardService.summary(from, to));
+    }
+
+    // 관제 지도 경로 표시: 진행 중 배달(로봇·가게·집) + 지금 단계의 길. 화면이 5초마다 부름
+    @GetMapping("/deliveries/active")
+    public ApiResponse<List<ActiveDeliveryResponse>> activeDeliveries() {
+        return ApiResponse.ok(adminDashboardService.activeDeliveries());
     }
 
     @GetMapping("/robots")
