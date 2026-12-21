@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.cart.CartAddRequest;
@@ -32,6 +34,7 @@ public class CartController {
     }
 
     // [2] 담기
+    @UserActivity(type = ActivityType.CART_ADD, targetId = "#req.menuId")
     @PostMapping("/items")
     public ApiResponse<CartResponse> addItem(
             @AuthenticationPrincipal LoginUser loginUser,
@@ -57,6 +60,7 @@ public class CartController {
     }
 
     // [5] 전체 비우기
+    @UserActivity(type = ActivityType.CART_CLEAR)
     @DeleteMapping
     public ApiResponse<Void> clear(@AuthenticationPrincipal LoginUser loginUser){
         cartService.clear(loginUser.id());
