@@ -45,6 +45,18 @@ class OwnerOrderResponseDtoTest {
     }
 
     @Test
+    @DisplayName("시연 배속 (DUDU-58): 조리 시간 ÷ 배속 (20분, 20배 → 1분), 1보다 작은 배속은 1로")
+    void estimatedReadyAtWithDemoScale() {
+        OrderEntity order = OrderEntity.builder().menuAmount(10000).build();
+        order.setAcceptedAt(LocalDateTime.of(2026, 12, 3, 18, 0));
+        order.setCookingMinutes(20);
+
+        assertThat(OwnerOrderResponseDto.estimatedReadyAt(order, 20)).isEqualTo(LocalDateTime.of(2026, 12, 3, 18, 1));
+        assertThat(OwnerOrderResponseDto.estimatedReadyAt(order, 1)).isEqualTo(LocalDateTime.of(2026, 12, 3, 18, 20));
+        assertThat(OwnerOrderResponseDto.estimatedReadyAt(order, 0)).isEqualTo(LocalDateTime.of(2026, 12, 3, 18, 20));
+    }
+
+    @Test
     @DisplayName("주문자 정보가 없으면 '고객'")
     void noUser() {
         assertThat(OwnerOrderResponseDto.customerName(null)).isEqualTo("고객");

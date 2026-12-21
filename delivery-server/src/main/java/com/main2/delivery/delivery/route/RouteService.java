@@ -22,6 +22,7 @@ public class RouteService {
 
     private final RouteProvider routeProvider;
     private final SpeedRules speedRules;
+    private final RouteCache routeCache;   // 관제·추적 화면용 경로 저장 (#53)
 
     // 배달 id → 지금 단계의 경로. 서버 메모리 (재시작하면 지금 위치에서 다시 받음)
     private final Map<Long, Route> routes = new ConcurrentHashMap<>();
@@ -45,6 +46,7 @@ public class RouteService {
     // 배달이 끝나면 정리
     public void clear(Long deliveryId) {
         routes.remove(deliveryId);
+        routeCache.delete(deliveryId);
     }
 
     // 출발 위치 + 길 점들 + 목적지. 길을 못 찾으면 출발 → 목적지 직선 (배수 1, 대기 없음)
@@ -65,6 +67,7 @@ public class RouteService {
             speedFactors[k] = speedRules.factor(point.kind());
             waitSeconds[k] = speedRules.waitSeconds(delivery.getId(), delivery.getStatus(), k, point);
         }
+        routeCache.save(delivery, points);   // 관제·추적 화면용 (단계마다 한 번)
         return new Route(delivery.getStatus(), points, speedFactors, waitSeconds);
     }
 }

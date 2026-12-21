@@ -21,9 +21,12 @@ public class OrderStatusResponseDto {
     private String reason;
 
     public static OrderStatusResponseDto from(OrderEntity order, Integer cookingMinutes) {
-        LocalDateTime readyAt = (cookingMinutes == null || order.getAcceptedAt() == null)
-                ? null
-                : order.getAcceptedAt().plusMinutes(cookingMinutes);
+        return from(order, cookingMinutes, 1);
+    }
+
+    // speed: 시연 배속 (DUDU-58, 1이면 실제 속도)
+    public static OrderStatusResponseDto from(OrderEntity order, Integer cookingMinutes, double speed) {
+        LocalDateTime readyAt = OwnerOrderResponseDto.readyAt(order.getAcceptedAt(), cookingMinutes, speed);
         return OrderStatusResponseDto.builder()
                 .orderId(order.getId())
                 .status(order.getStatus().name())
