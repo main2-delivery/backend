@@ -1,5 +1,7 @@
 package com.main2.delivery.customer.service.tracking;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.customer.service.coupon.CouponRestorer;
 import com.main2.delivery.customer.service.eta.EtaCorrectionService;
 import com.main2.delivery.customer.service.timedeal.TimeDealService;
@@ -47,6 +49,8 @@ public class OrderEventHandler {
     // DUDU-113 타임딜: 가게가 타임딜 주문을 거절하면 가게별 거절 횟수 기록
     private final TimeDealService timeDealService;
 
+    @UserActivity(type = ActivityType.ORDER_REJECTED, targetId = "#event.orderId()", userId = "#event.userId()",
+            condition = "#event.eventType().name() == 'ORDER_REJECTED'")
     public void handle(OrderEvent event) {
         checkEvent(event);
 
