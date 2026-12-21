@@ -15,6 +15,7 @@ import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.core.entity.RobotType;
+import com.main2.delivery.delivery.dispatch.DispatchMethod;
 import com.main2.delivery.delivery.dispatch.DispatchSettings;
 import com.main2.delivery.delivery.dto.DeliveryResponse;
 import com.main2.delivery.delivery.dto.DispatchAttemptResponse;
@@ -99,6 +100,19 @@ public class DeliveryController {
     public ApiResponse<String> changeDispatchRobotType(@RequestParam(required = false) RobotType type) {
         dispatchSettings.setRobotType(type);
         return ApiResponse.ok(robotTypeName(type));
+    }
+
+    // 배차 방식 (#39). NEAREST / HUNGARIAN
+    @GetMapping("/dispatch/strategy")
+    public ApiResponse<String> dispatchStrategy() {
+        return ApiResponse.ok(dispatchSettings.getMethod().name());
+    }
+
+    // 배차 방식 바꾸기 (시연·비교용). ?method=HUNGARIAN
+    @PutMapping("/dispatch/strategy")
+    public ApiResponse<String> changeDispatchStrategy(@RequestParam DispatchMethod method) {
+        dispatchSettings.setMethod(method);
+        return ApiResponse.ok(method.name());
     }
 
     private String robotTypeName(RobotType type) {
