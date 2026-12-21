@@ -14,6 +14,7 @@ import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
+import com.main2.delivery.common.simulation.SimulationSpeed;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -56,6 +57,7 @@ class OwnerOrderHistoryServiceTest {
     @Mock OrderRepository orderRepository;
     @Mock OrderItemRepository orderItemRepository;
     @Mock StoreOwnershipChecker storeOwnershipChecker;
+    @Mock SimulationSpeed simulationSpeed;
     // 계산 부품은 가짜 대신 진짜를 넣어 예상 입금액까지 확인 (12-11 확정 값)
     @Spy SettlementEstimator settlementEstimator = new SettlementEstimator(0.068, 0.03, 0.10);
     @InjectMocks OwnerOrderHistoryService service;

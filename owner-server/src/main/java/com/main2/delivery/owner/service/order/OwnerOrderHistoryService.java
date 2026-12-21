@@ -1,6 +1,7 @@
 package com.main2.delivery.owner.service.order;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
 import com.main2.delivery.core.entity.OrderStatus;
@@ -58,6 +59,7 @@ public class OwnerOrderHistoryService {
     private final OrderItemRepository orderItemRepository;
     private final StoreOwnershipChecker storeOwnershipChecker;
     private final SettlementEstimator settlementEstimator;
+    private final SimulationSpeed simulationSpeed;
 
     // 기간 안 주문을 상태별로 나눠 담은 합계 (오늘 요약 계산용)
     private record StatusTotals(long orderCount, long deliveredCount, long salesAmount,
@@ -101,7 +103,7 @@ public class OwnerOrderHistoryService {
         if (!storeOwnershipChecker.isMine(order.getStore(), ownerId)) {
             throw new BusinessException(OwnerErrorCode.ORDER_NOT_OWNER);
         }
-        return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId));
+        return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId), simulationSpeed.speed());
     }
 
     // 3. 오늘 요약 (DUDU-87): 상태별 GROUP BY 한 번으로 주문 수·매출·진행 중·취소·거절을 구하고,
