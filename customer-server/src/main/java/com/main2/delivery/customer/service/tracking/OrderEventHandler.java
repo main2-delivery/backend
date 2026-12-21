@@ -82,7 +82,7 @@ public class OrderEventHandler {
                 case DELIVERY_COMPLETED -> {
                     handleStatusChanged(event);
                     try {
-                        etaCorrectionService.onDelivered(event.orderId());
+                        etaCorrectionService.onDelivered(event.orderId(), event.occurredAt());
                     } catch (RuntimeException e) {
                         log.warn("도착 예측 보정 실패 orderId={} : {}", event.orderId(), e.getMessage());   // 보정 실패가 완료 처리를 막지 않게
                     }

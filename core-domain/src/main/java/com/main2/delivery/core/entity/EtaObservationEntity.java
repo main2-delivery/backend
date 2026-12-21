@@ -61,14 +61,16 @@ public class EtaObservationEntity {
     @Column(name = "created_at", nullable = false)
     private LocalDateTime createdAt;
 
+    @Column(name = "actual_ms")
+    private Long actualMs;
+
     // 배달 한 건 기록 (정적 팩토리)
-    public static EtaObservationEntity of(Long orderId, Long storeId, long actualSeconds, int crosswalks,
+    public static EtaObservationEntity of(Long orderId, Long storeId, long actualMs, int crosswalks,
             Double p1Base, Double p2Base, Double p3Base,
             double p1Factor, double p2Factor, double p3Factor, int timeScale) {
         EtaObservationEntity o = new EtaObservationEntity();
         o.orderId = orderId;
         o.storeId = storeId;
-        o.actualSeconds = (int) actualSeconds;
         o.crosswalks = crosswalks;
         o.p1Base = p1Base;
         o.p2Base = p2Base;
@@ -78,6 +80,8 @@ public class EtaObservationEntity {
         o.p3Factor = p3Factor;
         o.timeScale = timeScale;
         o.createdAt = LocalDateTime.now();
+        o.actualSeconds = (int) Math.round(actualMs / 1000.0);
+        o.actualMs = actualMs;
         return o;
     }
 }
