@@ -70,6 +70,7 @@ ddip:
   # 로봇 배차·이동 시뮬레이션 (#37)
   delivery:
     dispatch-interval-ms: 2000   # 배차 대기열 확인 주기
+    dispatch-strategy: ${DISPATCH_STRATEGY:NEAREST}   # 배차 방식 (#39) NEAREST / HUNGARIAN. 실행 중엔 PUT /api/delivery/dispatch/strategy
     move-interval-ms: 1000       # 로봇 위치 갱신 주기 (= 위치 전송 주기)
     speed:                       # 로봇 종류별 실제 속도 m/s (#109)
       sidewalk-mps: 1.6          # 보도 로봇 (약 시속 5.8km, 실제 배달로봇 수준)
