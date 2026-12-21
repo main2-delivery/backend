@@ -1,5 +1,6 @@
 package com.main2.delivery.owner.admin;
 
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.servlet.HandlerInterceptor;
 
@@ -19,11 +20,14 @@ import lombok.RequiredArgsConstructor;
 //   - JWT 발급기·쿠키 필터는 서버마다 역할 하나로 고정 → 바꾸면 공통 코드·재발급까지 손대야 함
 //   - 관리자 권한을 빼면 토큰 만료를 기다리지 않고 바로 적용
 //   - 관리자 요청은 적어서 매번 조회해도 부담 없음
+// 리포지토리를 ObjectProvider로 받는 이유: @WebMvcTest(컨트롤러만 띄우는 테스트)도 인터셉터는 같이 띄우는데
+//   거기엔 리포지토리 빈이 없음 → 생성자로 받으면 업주 서버 컨트롤러 테스트 전체가 시작부터 실패
+//   → 요청이 들어왔을 때만 꺼내서, 관리자 주소를 안 부르는 테스트에는 영향 없게
 @Component
 @RequiredArgsConstructor
 public class AdminAccessInterceptor implements HandlerInterceptor {
 
-    private final OwnerRepository ownerRepository;
+    private final ObjectProvider<OwnerRepository> ownerRepository;
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
@@ -31,7 +35,8 @@ public class AdminAccessInterceptor implements HandlerInterceptor {
             return true;   // CORS 사전 요청
         }
         LoginUser user = CurrentUser.get();
-        if (user == null || !user.isOwner() || !ownerRepository.existsByIdAndAdminTrue(user.id())) {
+        if (user == null || !user.isOwner()
+                || !ownerRepository.getObject().existsByIdAndAdminTrue(user.id())) {
             throw new BusinessException(CommonErrorCode.COMMON_FORBIDDEN);
         }
         return true;
