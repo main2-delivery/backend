@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 import com.main2.delivery.core.entity.NotificationType;
+import com.main2.delivery.customer.dto.chat.ChatAction;
 import com.main2.delivery.customer.dto.chat.ChatMessageDto;
 import com.main2.delivery.customer.dto.chat.ChatRequest;
 import com.main2.delivery.customer.dto.chat.ChatResponse;
@@ -29,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ChatSessionService {
     private static final String GREETING = "안녕하세요, 띱 상담센터입니다. 무엇을 도와드릴까요?";
-    private static final String AI_NOTICE = "더 빠르고 편리한 상담을 위해 일부 문의는 AI가 안내해 드려요. 주문 취소·환불 같은 처리는 직접 해 드리지 못해요.";
+    private static final String AI_NOTICE = "더 빠르고 편리한 상담을 위해 일부 문의는 AI가 안내해 드려요. 주문 취소 같은 처리는 확인 버튼을 누르셔야 진행돼요.";
     private static final String GENERAL_BUTTON = "일반 문의";
     private static final String GENERAL_REPLY = "어떤 문의가 있으신가요?";
     private static final String IDLE_END = "문의가 없어 상담을 종료했어요. 더 궁금한 점이 있으면 새 상담을 시작해 주세요.";
@@ -38,6 +39,7 @@ public class ChatSessionService {
 
     private final ChatSessionRedisRepository repository;
     private final ChatService chatService;
+    private final ChatActionService chatActionService;
     private final PushService pushService;
 
     // 시간 기준 (초). 테스트할 때 application.yml 로 짧게 바꿀 수 있게
@@ -73,13 +75,37 @@ public class ChatSessionService {
             latest = session;
         }
         List<String> sources = reply.sources() == null ? List.of() : reply.sources();
-        latest.add(new ChatMessageDto(reply.answer(), false, sources, answeredAt));
+        ChatAction action = chatActionService.validate(userId, reply.action());   // 에이전트 버튼을 그대로 믿지 않고 다시 검사
+        latest.add(new ChatMessageDto(reply.answer(), false, sources, answeredAt, action));
         if (!latest.isEnded()) {
             touch(userId, latest, answeredAt);
         } else {
             repository.save(userId, latest);
         }
         return toResponse(latest);
+    }
+
+    // [2-1] 확인 버튼 누르기 (index = 말풍선 번호). 한 번 더 검사하고 기존 서비스로 실행 → 결과 말풍선
+    public ChatSessionResponse act(Long userId, int index) {
+        long now = now();
+        ChatSession session = load(userId, now);
+        List<ChatMessageDto> messages = session.getMessages();
+        if (session.isEnded() || index < 0 || index >= messages.size()) {
+            return toResponse(session);
+        }
+        ChatMessageDto message = messages.get(index);
+        ChatAction action = message.action();
+        if (action == null || action.alreadyDone()) {
+            return toResponse(session);   // 버튼이 없거나 이미 누름 → 두 번 실행 안 함
+        }
+        messages.set(index, message.withAction(action.markDone()));   // 먼저 "처리됨"으로 저장 (연타 방지)
+        session.add(ChatMessageDto.mine(action.label(), now));
+        touch(userId, session, now);
+
+        String result = chatActionService.execute(userId, action);
+        session.add(ChatMessageDto.center(result, now()));
+        touch(userId, session, now());
+        return toResponse(session);
     }
 
     // [3] [일반 문의] 버튼: 챗봇을 부르지 않고 바로 되물음

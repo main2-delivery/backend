@@ -4,6 +4,7 @@ import java.util.List;
 
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -42,6 +43,14 @@ public class ChatController {
             @AuthenticationPrincipal LoginUser loginUser,
             @Valid @RequestBody ChatRequest req) {
         return ApiResponse.ok(chatSessionService.ask(loginUser.id(), req));
+    }
+
+    // 확인 버튼 누르기 (주문 취소·알림 설정). index = 상담 화면 말풍선 번호
+    @PostMapping("/actions/{index}")
+    public ApiResponse<ChatSessionResponse> act(
+            @AuthenticationPrincipal LoginUser loginUser,
+            @PathVariable int index) {
+        return ApiResponse.ok(chatSessionService.act(loginUser.id(), index));
     }
 
     // [일반 문의] 버튼
