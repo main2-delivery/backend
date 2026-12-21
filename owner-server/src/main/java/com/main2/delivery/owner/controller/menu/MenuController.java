@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.AuditLog;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.owner.dto.menu.MenuCreateResponse;
@@ -58,6 +59,7 @@ public class MenuController {
         return ApiResponse.ok(menuService.findMenu(user.id(), menuId));
     }
 
+    @AuditLog(action = "MENU_UPDATE", targetType = "MENU", targetId = "#menuId", detail = "#req")
     @PutMapping("/menus/{menuId}")
     public ApiResponse<MenuResponse> updateMenu(
         @AuthenticationPrincipal LoginUser user,
@@ -76,6 +78,7 @@ public class MenuController {
         return ApiResponse.ok();
     }
 
+    @AuditLog(action = "MENU_SOLD_OUT_CHANGE", targetType = "MENU", targetId = "#menuId", detail = "#req")
     @PatchMapping("/menus/{menuId}/sold-out")
     public ApiResponse<MenuResponse> changeSoldOut(
         @AuthenticationPrincipal LoginUser user,

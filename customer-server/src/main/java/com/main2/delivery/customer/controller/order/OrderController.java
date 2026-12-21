@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.order.OrderCancelRequest;
@@ -33,6 +35,7 @@ public class OrderController {
     private final PaymentQueryService paymentQueryService;
 
     // [1] 주문 생성
+    @UserActivity(type = ActivityType.ORDER_CREATE, targetId = "#result.data().orderId")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<OrderCreateResponse> createOrder(
@@ -59,6 +62,7 @@ public class OrderController {
     }
 
     // [4] 접수 전 주문 취소 (사유는 선택)
+    @UserActivity(type = ActivityType.ORDER_CANCEL, targetId = "#orderId")
     @PostMapping("/{orderId}/cancel")
     public ApiResponse<OrderCancelResponse> cancelOrder(
             @AuthenticationPrincipal LoginUser loginUser,

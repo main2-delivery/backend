@@ -13,6 +13,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.address.AddressSearchResponse;
@@ -45,6 +47,7 @@ public class UserAddressController {
     }
 
     // [3] 주소 수정
+    @UserActivity(type = ActivityType.ADDRESS_UPDATE, targetId = "#addressId")
     @PutMapping("/{addressId}")
     public ApiResponse<UserAddressResponse> update(
             @AuthenticationPrincipal LoginUser loginUser,
@@ -54,6 +57,7 @@ public class UserAddressController {
     }
 
     // [4] 주소 삭제
+    @UserActivity(type = ActivityType.ADDRESS_DELETE, targetId = "#addressId")
     @DeleteMapping("/{addressId}")
     public ApiResponse<Void> delete(
             @AuthenticationPrincipal LoginUser loginUser,

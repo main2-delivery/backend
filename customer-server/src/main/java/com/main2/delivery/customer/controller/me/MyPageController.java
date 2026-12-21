@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.common.security.jwt.AuthCookies;
@@ -38,6 +40,7 @@ public class MyPageController {
         return ApiResponse.ok(notificationSettingService.get(loginUser.id()));
     }
 
+    @UserActivity(type = ActivityType.NOTIFICATION_SETTING_CHANGE, detail = "#req")
     @PatchMapping("/notification-settings")
     public ApiResponse<NotificationSettingResponse> updateNotificationSettings(
             @AuthenticationPrincipal LoginUser loginUser,

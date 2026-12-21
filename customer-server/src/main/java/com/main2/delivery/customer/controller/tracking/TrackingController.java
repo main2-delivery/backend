@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.tracking.TrackingResponse;
@@ -30,6 +32,7 @@ public class TrackingController {
     }
 
     // [2] 실시간 상태 구독 (SSE). ApiResponse로 감싸지 않고 이벤트 스트림 그대로
+    @UserActivity(type = ActivityType.TRACKING_VIEW, targetId = "#orderId")
     @GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
     public SseEmitter subscribe(
             @AuthenticationPrincipal LoginUser loginUser,
