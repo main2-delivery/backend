@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.coupon.CouponEventResponse;
@@ -30,6 +32,7 @@ public class CouponController {
     private final CouponNotifyService couponNotifyService;
 
     // 선착순 쿠폰 받기 → 200 / 409(이미 받음) / 410(소진)
+    @UserActivity(type = ActivityType.COUPON_ISSUE, targetId = "#eventId")
     @PostMapping("/{eventId}/issue")
     public ApiResponse<CouponIssueResponse> issue(
             @AuthenticationPrincipal LoginUser loginUser,
