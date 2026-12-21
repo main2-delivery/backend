@@ -29,7 +29,7 @@ import lombok.extern.slf4j.Slf4j;
 //   고장(FAULT)   → 로봇을 MAINTENANCE로 + 이번 주기 후보에서 뺌
 //   배터리 부족 등 → 그 배달-로봇 짝만 잠깐 제외 (DispatchExclusions)
 // 시도마다 dispatch_attempt에 기록 + 관제 화면 SSE로 전송 (DispatchAttemptService)
-// 회차 루프는 알고리즘 바깥 → 헝가리안(#39)으로 바꿔도 DispatchStrategy 구현체만 교체
+// 회차 루프는 알고리즘 바깥 → 배차 방식은 DispatchStrategyRouter가 설정값으로 고름 (#39)
 // 관제 화면에서 로봇 종류를 정하면 그 종류의 로봇만 후보 (DispatchSettings, #109)
 @Slf4j
 @Component
@@ -40,7 +40,7 @@ public class DispatchScheduler {
 
     private final DeliveryRepository deliveryRepository;
     private final RobotRepository robotRepository;
-    private final DispatchStrategy dispatchStrategy;
+    private final DispatchStrategyRouter dispatchStrategyRouter;
     private final DeliveryService deliveryService;
     private final DispatchSettings dispatchSettings;
     private final DispatchExclusions dispatchExclusions;
@@ -74,13 +74,14 @@ public class DispatchScheduler {
                 log.debug("대기 로봇 없음, 배차 대기 {}건", pending.size());
                 return;
             }
-            List<DispatchPair> pairs = dispatchStrategy.match(pending, idleRobots, dispatchExclusions);
+            DispatchPlan plan = dispatchStrategyRouter.match(pending, idleRobots, dispatchExclusions);
+            List<DispatchPair> pairs = plan.pairs();
             if (pairs.isEmpty()) {
                 log.debug("보낼 수 있는 짝 없음(전부 제외됨), 배차 대기 {}건", pending.size());
                 return;
             }
             for (DispatchPair pair : pairs) {
-                tryPair(pair, round, pending, idleRobots);
+                tryPair(pair, round, pending, idleRobots, plan.method());
             }
         }
         if (!pending.isEmpty()) {
@@ -89,7 +90,8 @@ public class DispatchScheduler {
     }
 
     // 짝 하나에 명령을 보내고 결과대로 처리
-    private void tryPair(DispatchPair pair, int round, List<DeliveryEntity> pending, List<RobotEntity> idleRobots) {
+    private void tryPair(DispatchPair pair, int round, List<DeliveryEntity> pending, List<RobotEntity> idleRobots,
+            DispatchMethod method) {
         DeliveryEntity delivery = pair.delivery();
         RobotEntity robot = pair.robot();
         Long orderId = delivery.getOrder().getId();
@@ -103,9 +105,9 @@ public class DispatchScheduler {
             try {
                 deliveryService.assign(orderId, robot.getId());
                 // 배정이 커밋된 뒤에 "수락"을 기록 → 이력에 수락이 있으면 실제로 배정된 것
-                dispatchAttemptService.record(delivery, robot, round, command, pair.distanceM());
+                dispatchAttemptService.record(delivery, robot, round, command, pair.distanceM(), method.name());
                 dispatchExclusions.forget(delivery.getId());
-                log.info("배차 완료 {}회차 orderId={} robot={}", round, orderId, robot.getName());
+                log.info("배차 완료({}) {}회차 orderId={} robot={}", method, round, orderId, robot.getName());
             } catch (ObjectOptimisticLockingFailureException | BusinessException e) {
                 // 수동 API 등이 먼저 같은 배달·로봇을 잡음, 다음 주기에 다시 시도
                 log.warn("배차 충돌, 다음 주기에 재시도 orderId={} robotId={} : {}", orderId, robot.getId(), e.getMessage());
@@ -114,7 +116,7 @@ public class DispatchScheduler {
         }
 
         // 거절: 기록부터 (관제 화면에 "띱-01 고장 거절"이 바로 뜸)
-        dispatchAttemptService.record(delivery, robot, round, command, pair.distanceM());
+        dispatchAttemptService.record(delivery, robot, round, command, pair.distanceM(), method.name());
 
         if (command.reason() == RejectReason.FAULT) {
             idleRobots.remove(robot);

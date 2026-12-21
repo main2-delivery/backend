@@ -1,6 +1,8 @@
 package com.main2.delivery.customer.service.eta;
 
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.EnumMap;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
@@ -72,7 +74,7 @@ public class EtaCorrectionService {
         for (EtaVariant variant : EtaVariant.values()) {
             predictions.put(variant, EtaPredictor.predict(variant, location, waitSeconds));
         }
-        etaRedisRepository.saveBaseIfAbsent(location.orderId(), predictions, location.remainingCrosswalks());
+        etaRedisRepository.saveBaseIfAbsent(location.orderId(), predictions, location.remainingCrosswalks(), location.measuredAt());
 
         double predicted = predictions.get(displayVariant);
         if (predicted <= 0) {
@@ -94,21 +96,29 @@ public class EtaCorrectionService {
     }
 
     // [2] 배달 완료: 방식마다 실제 ÷ 기준 예측 → EWMA 로 보정값 갱신 + 비교 기록 한 줄
-    public void onDelivered(Long orderId) {
+    public void onDelivered(Long orderId, Instant completedAt) {
         Long storeId = storeIdOf(orderId);
         storeByOrder.remove(orderId);
         EtaRedisRepository.Base base = etaRedisRepository.takeBase(orderId);
         if (storeId == null || base == null) {
-            return; // 위치를 한 번도 못 받은 배달 (서버 재시작 등) 또는 이미 처리됨 -> 학습 안 함
-        }
-        DeliveryEntity delivery = deliveryRepository.findByOrderId(orderId).orElse(null);
-        if (delivery == null || delivery.getStartedAt() == null || delivery.getCompletedAt() == null) {
             return;
         }
-        long actual = Duration.between(delivery.getStartedAt(), delivery.getCompletedAt()).getSeconds();
-        if (actual <= 0) {
+        // 실제 시간 = 기준 예측을 찍은 순간 ~ 완료 이벤트 (둘 다 배달 서버 시각, ms)
+        Instant start = base.startedAt();
+        Instant end = completedAt;
+        if (start == null || end == null) {   // 예전 기록이면 DB 시각으로 (초 단위)
+            DeliveryEntity delivery = deliveryRepository.findByOrderId(orderId).orElse(null);
+            if (delivery == null || delivery.getStartedAt() == null || delivery.getCompletedAt() == null) {
+                return;
+            }
+            start = delivery.getStartedAt().atZone(ZoneId.systemDefault()).toInstant();
+            end = delivery.getCompletedAt().atZone(ZoneId.systemDefault()).toInstant();
+        }
+        long actualMs = Duration.between(start, end).toMillis();
+        if (actualMs <= 0) {
             return;
         }
+        double actual = actualMs / 1000.0;
 
         Map<EtaVariant, Double> factorsBefore = new EnumMap<>(EtaVariant.class);
         for (EtaVariant variant : EtaVariant.values()) {
@@ -127,7 +137,7 @@ public class EtaCorrectionService {
         }
 
         try {
-            etaObservationRepository.save(EtaObservationEntity.of(orderId, storeId, actual, base.crosswalks(),
+            etaObservationRepository.save(EtaObservationEntity.of(orderId, storeId, actualMs, base.crosswalks(),
                     base.predictions().get(EtaVariant.P1_STRAIGHT),
                     base.predictions().get(EtaVariant.P2_ROUTE),
                     base.predictions().get(EtaVariant.P3_CROSSWALK),

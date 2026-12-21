@@ -15,11 +15,13 @@ import lombok.RequiredArgsConstructor;
 
 // 배달별 지금 단계의 경로 보관 (#109)
 // 경로 API는 단계가 시작될 때 한 번만 부름 (배달 1건에 2번: 가게로, 고객 집으로). 매초 부르지 않음
+// 경로를 만들 때 구간 속도 배수·횡단보도 대기를 미리 정해 둠 (#121)
 @Service
 @RequiredArgsConstructor
 public class RouteService {
 
     private final RouteProvider routeProvider;
+    private final SpeedRules speedRules;
 
     // 배달 id → 지금 단계의 경로. 서버 메모리 (재시작하면 지금 위치에서 다시 받음)
     private final Map<Long, Route> routes = new ConcurrentHashMap<>();
@@ -30,7 +32,7 @@ public class RouteService {
         if (route != null && route.isFor(delivery.getStatus())) {
             return route;
         }
-        Route newRoute = new Route(delivery.getStatus(), pointsOf(delivery, from, to));
+        Route newRoute = buildRoute(delivery, from, to);
         routes.put(delivery.getId(), newRoute);
         return newRoute;
     }
@@ -45,16 +47,24 @@ public class RouteService {
         routes.remove(deliveryId);
     }
 
-    // 출발 위치 + 길 좌표들 + 목적지. 길을 못 찾으면 출발 → 목적지 직선
+    // 출발 위치 + 길 점들 + 목적지. 길을 못 찾으면 출발 → 목적지 직선 (배수 1, 대기 없음)
     // 티맵 경로는 가장 가까운 길에서 시작·끝나므로 앞뒤에 실제 위치를 붙여 정확히 목적지에서 끝나게
-    private List<LatLng> pointsOf(DeliveryEntity delivery, LatLng from, LatLng to) {
-        List<LatLng> points = new ArrayList<>();
-        points.add(from);
-        Optional<List<LatLng>> road = routeProvider.find(delivery.getRobot().getType(), from, to);
+    private Route buildRoute(DeliveryEntity delivery, LatLng from, LatLng to) {
+        List<RoutePoint> points = new ArrayList<>();
+        points.add(new RoutePoint(from, PathKind.NORMAL, false));
+        Optional<List<RoutePoint>> road = routeProvider.find(delivery.getRobot().getType(), from, to);
         if (road.isPresent()) {
             points.addAll(road.get());
         }
-        points.add(to);
-        return points;
+        points.add(new RoutePoint(to, PathKind.NORMAL, false));
+
+        double[] speedFactors = new double[points.size()];
+        int[] waitSeconds = new int[points.size()];
+        for (int k = 0; k < points.size(); k++) {
+            RoutePoint point = points.get(k);
+            speedFactors[k] = speedRules.factor(point.kind());
+            waitSeconds[k] = speedRules.waitSeconds(delivery.getId(), delivery.getStatus(), k, point);
+        }
+        return new Route(delivery.getStatus(), points, speedFactors, waitSeconds);
     }
 }

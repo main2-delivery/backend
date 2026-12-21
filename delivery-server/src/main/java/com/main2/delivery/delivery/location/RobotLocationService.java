@@ -115,8 +115,9 @@ public class RobotLocationService {
             remainingMeters += storeToCustomer;
             straightMeters += storeToCustomer;
         }
-        // 남은 횡단보도 수: 경로에 횡단보도 정보가 들어오면(승민형 신호 대기 작업) 그 값으로 바꿈. 지금은 0
-        int remainingCrosswalks = 0;
+        // 남은 횡단보도 수: 경로가 있으면 경로 기준 (고객 서버 P3 도착 예측 입력), 없으면 0
+        Route route = routeService.find(delivery.getId());
+        int remainingCrosswalks = (route != null && route.isFor(delivery.getStatus())) ? route.remainingCrosswalks() : 0;
 
         double metersPerSecond = robotSpeed.demoMetersPerSecond(robot.getType());
         robotLocationPublisher.publish(new RobotLocation(

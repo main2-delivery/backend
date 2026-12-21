@@ -10,6 +10,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.favorite.FavoriteStoreResponse;
@@ -30,6 +32,7 @@ public class FavoriteController {
     }
 
     // [2] 찜하기 (PUT: "찜 상태로 만든다" → 여러 번 보내도 결과가 같음)
+    @UserActivity(type = ActivityType.FAVORITE_ADD, targetId = "#storeId")
     @PutMapping("/{storeId}")
     public ApiResponse<Void> addFavorite(
             @AuthenticationPrincipal LoginUser loginUser,
@@ -39,6 +42,7 @@ public class FavoriteController {
     }
 
     // [3] 찜 해제
+    @UserActivity(type = ActivityType.FAVORITE_REMOVE, targetId = "#storeId")
     @DeleteMapping("/{storeId}")
     public ApiResponse<Void> removeFavorite(
             @AuthenticationPrincipal LoginUser loginUser,

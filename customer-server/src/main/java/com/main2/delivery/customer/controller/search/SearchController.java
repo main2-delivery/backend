@@ -6,6 +6,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.search.SearchResponse;
@@ -22,6 +24,7 @@ public class SearchController {
     private final SearchService searchService;
 
     // 검색 결과 (내 기본 주소로 배달 가능한 가게 안에서)
+    @UserActivity(type = ActivityType.SEARCH, detail = "#q", condition = "#page == 0")
     @GetMapping
     public ApiResponse<SearchResponse> search(
             @AuthenticationPrincipal LoginUser loginUser,

@@ -1,5 +1,6 @@
 package com.main2.delivery.owner.controller.store;
 
+import com.main2.delivery.common.log.AuditLog;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.owner.dto.store.StoreClosureRequestDto;
@@ -35,6 +36,7 @@ public class StoreClosureController {
     }
 
     // 2. 휴무 등록
+    @AuditLog(action = "STORE_CLOSURE_START", targetType = "STORE", targetId = "#storeId", storeId = "#storeId", detail = "#request")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<StoreClosureResponseDto> create(@AuthenticationPrincipal LoginUser user,
@@ -44,6 +46,7 @@ public class StoreClosureController {
     }
 
     // 3. 휴무 해제(진행 중 → 지금 끝냄)·취소(시작 전 → 삭제)
+    @AuditLog(action = "STORE_CLOSURE_END", targetType = "STORE", targetId = "#closureId", storeId = "#storeId")
     @DeleteMapping("/{closureId}")
     public ApiResponse<Void> end(@AuthenticationPrincipal LoginUser user,
                                  @PathVariable Long storeId,

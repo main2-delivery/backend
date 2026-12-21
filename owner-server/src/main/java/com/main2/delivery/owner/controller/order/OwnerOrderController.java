@@ -1,5 +1,6 @@
 package com.main2.delivery.owner.controller.order;
 
+import com.main2.delivery.common.log.AuditLog;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.owner.dto.order.OrderAcceptRequestDto;
@@ -49,6 +50,7 @@ public class OwnerOrderController {
     }
 
     // 3. 접수
+    @AuditLog(action = "ORDER_ACCEPT", targetType = "ORDER", targetId = "#orderId", detail = "#request")
     @PostMapping("/orders/{orderId}/accept")
     public ApiResponse<OrderStatusResponseDto> accept(@AuthenticationPrincipal LoginUser user,
                                                       @PathVariable Long orderId,
@@ -57,6 +59,7 @@ public class OwnerOrderController {
     }
 
     // 4. 거절
+    @AuditLog(action = "ORDER_REJECT", targetType = "ORDER", targetId = "#orderId", detail = "#request")
     @PostMapping("/orders/{orderId}/reject")
     public ApiResponse<OrderStatusResponseDto> reject(@AuthenticationPrincipal LoginUser user,
                                                       @PathVariable Long orderId,
@@ -65,6 +68,7 @@ public class OwnerOrderController {
     }
 
     // 5. 조리 완료
+    @AuditLog(action = "ORDER_COOKED", targetType = "ORDER", targetId = "#orderId")
     @PostMapping("/orders/{orderId}/cooked")
     public ApiResponse<OrderStatusResponseDto> cooked(@AuthenticationPrincipal LoginUser user,
                                                       @PathVariable Long orderId) {

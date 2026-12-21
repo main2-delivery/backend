@@ -15,6 +15,8 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.log.ActivityType;
+import com.main2.delivery.common.log.UserActivity;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.customer.dto.review.MyReviewResponse;
@@ -33,6 +35,7 @@ public class ReviewController {
     private final ReviewService reviewService;
 
     // [1] 가게 리뷰 목록 + 평균·개수
+    @UserActivity(type = ActivityType.REVIEW_LIST_VIEW, targetId = "#storeId", condition = "#page == 0")
     @GetMapping("/stores/{storeId}/reviews")
     public ApiResponse<ReviewListResponse> findStoreReviews(
             @PathVariable Long storeId,
@@ -42,6 +45,7 @@ public class ReviewController {
     }
 
     // [2] 리뷰 작성
+    @UserActivity(type = ActivityType.REVIEW_WRITE, targetId = "#orderId")
     @PostMapping("/orders/{orderId}/review")
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ReviewResponse> create(

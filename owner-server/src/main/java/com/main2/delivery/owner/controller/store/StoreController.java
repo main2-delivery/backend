@@ -1,5 +1,6 @@
 package com.main2.delivery.owner.controller.store;
 
+import com.main2.delivery.common.log.AuditLog;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.common.security.LoginUser;
 import com.main2.delivery.owner.dto.store.StoreBasicInfoRequestDto;
@@ -58,6 +59,7 @@ public class StoreController {
     }
 
     // 4. 가게 정보 수정
+    @AuditLog(action = "STORE_UPDATE", targetType = "STORE", targetId = "#storeId", storeId = "#storeId", detail = "#request")
     @PutMapping("/{storeId}")
     public ApiResponse<StoreDetailResponseDto> updateMyStore(@AuthenticationPrincipal LoginUser user,
                                                   @PathVariable Long storeId,
@@ -82,6 +84,7 @@ public class StoreController {
     }
 
     // 5. 영업 상태 변경 (OPEN / PREPARING / PAUSED / CLOSED)
+    @AuditLog(action = "STORE_STATUS_CHANGE", targetType = "STORE", targetId = "#storeId", storeId = "#storeId", detail = "#request")
     @PatchMapping("/{storeId}/status")
     public ApiResponse<StoreStatusResponseDto> changeStatus(@AuthenticationPrincipal LoginUser user,
                                                          @PathVariable Long storeId,
