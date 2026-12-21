@@ -23,12 +23,12 @@ public class DispatchAttemptService {
     private final DispatchAttemptRepository dispatchAttemptRepository;
     private final DispatchStreamService dispatchStreamService;
 
-    // 시도 한 번 기록 → 관제 화면으로 실시간 전송
+    // 시도 한 번 기록 → 관제 화면으로 실시간 전송. 배차 방식도 같이 (#39)
     // @Transactional을 안 붙임: save()가 자기 트랜잭션으로 바로 커밋한 뒤에 보내려고 (저장 안 된 걸 화면에 보내지 않게)
     public DispatchAttemptResponse record(DeliveryEntity delivery, RobotEntity robot, int roundNo,
-            CommandResult command, int distanceM) {
+            CommandResult command, int distanceM, String dispatchMethod) {
         DispatchAttemptEntity saved = dispatchAttemptRepository.save(DispatchAttemptEntity.of(
-                delivery, robot, roundNo, command.result(), command.reason(), distanceM, LocalDateTime.now()));
+                delivery, robot, roundNo, command.result(), command.reason(), distanceM, dispatchMethod, LocalDateTime.now()));
         DispatchAttemptResponse response = DispatchAttemptResponse.from(saved);
         dispatchStreamService.broadcast(response);
         return response;

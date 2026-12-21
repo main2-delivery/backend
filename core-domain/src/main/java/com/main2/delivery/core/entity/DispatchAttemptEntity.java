@@ -60,12 +60,17 @@ public class DispatchAttemptEntity {
     @Column(name = "distance_m", nullable = false)
     private int distanceM;
 
+    // 이 시도를 만든 배차 방식 (#39). NEAREST / HUNGARIAN. 방식별 Before/After 비교용
+    // 방식 enum은 배달 서버에 있어서 문자열로 저장
+    @Column(name = "dispatch_method", nullable = false, length = 20)
+    private String dispatchMethod;
+
     @Column(name = "attempted_at", nullable = false)
     private LocalDateTime attemptedAt;
 
     // 시도 한 번 기록 (정적 팩토리)
     public static DispatchAttemptEntity of(DeliveryEntity delivery, RobotEntity robot, int roundNo,
-            DispatchResult result, RejectReason reason, int distanceM, LocalDateTime attemptedAt) {
+            DispatchResult result, RejectReason reason, int distanceM, String dispatchMethod, LocalDateTime attemptedAt) {
         DispatchAttemptEntity attempt = new DispatchAttemptEntity();
         attempt.deliveryId = delivery.getId();
         attempt.orderId = delivery.getOrder().getId();
@@ -75,6 +80,7 @@ public class DispatchAttemptEntity {
         attempt.result = result;
         attempt.reason = reason;
         attempt.distanceM = distanceM;
+        attempt.dispatchMethod = dispatchMethod;
         attempt.attemptedAt = attemptedAt;
         return attempt;
     }
