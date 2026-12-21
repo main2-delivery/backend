@@ -39,6 +39,11 @@ public class OwnerEntity extends BaseTimeEntity {
     @Column(nullable = false, length = 20)
     private String status;         // ACTIVE / WITHDRAWN (기본값 ACTIVE 는 DB 가 넣음)
 
+    // 관리자 여부 (#53). 관리자 화면(/api/owner/admin/**)만 이 값으로 막음. 기본값 FALSE는 DB가 넣음
+    // 지정은 SQL로만 (화면·API로 바꾸지 않음)
+    @Column(name = "is_admin", nullable = false)
+    private boolean admin;
+
     // 생성은 빌더로만 (OwnerEntity.builder()...build()). status 는 넣지 않음 → DB 기본값 ACTIVE
     @Builder
     private OwnerEntity(
