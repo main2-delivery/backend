@@ -46,6 +46,8 @@ public class OrderDeductor {
         if (menuCounts.isEmpty()){
             return;
         }
+        // 메뉴별 판매 수 기록 (실사 보정이 구간별 판매 수로 메뉴별 실제 사용량을 추정). 레시피가 없는 메뉴도 남김
+        orderDeductionRepository.insertItems(orderId, menuCounts);
 
         // ③ 재료별로 뺄 양 = Σ (레시피 사용량 × 메뉴 개수). TreeMap = 재료 번호순 → 여러 주문이 같은 순서로 잠가서 교착 상태 방지
         Map<Long, Long> needs = new TreeMap<>();
