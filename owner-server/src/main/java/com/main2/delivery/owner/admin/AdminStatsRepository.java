@@ -59,6 +59,20 @@ public class AdminStatsRepository {
                 Double.class, start, end);
     }
 
+    // 수수료 수익 = 중개 수수료만 (결제 수수료는 PG사 몫, 부가세는 나라 몫이라 플랫폼 수익이 아님)
+    // order_settlement 는 배달 완료된 주문만 한 줄씩 (#114) → 기간 기준은 배달 완료 시각(delivered_at)
+    public CommissionTotal sumCommission(LocalDateTime start, LocalDateTime end) {
+        RowMapper<CommissionTotal> mapper = (rs, rowNum) -> new CommissionTotal(rs.getLong("cnt"), rs.getLong("fee"));
+        return jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) AS cnt, COALESCE(SUM(commission_fee), 0) AS fee FROM order_settlement "
+                        + "WHERE delivered_at >= ? AND delivered_at < ?",
+                mapper, start, end);
+    }
+
+    // 건수·합계를 한 번에 돌려주려고 (쿼리 한 번)
+    public record CommissionTotal(long count, long fee) {
+    }
+
     public Map<String, Long> countRobotsByStatus() {
         return countBy("SELECT status AS k, COUNT(*) AS c FROM robot GROUP BY status");
     }
