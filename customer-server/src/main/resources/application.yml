@@ -88,6 +88,8 @@ management:
       percentiles-histogram:
         http.server.requests: true   # 응답 시간 p95·p99 계산용
 ddip:
+  loadtest:
+    enabled: ${LOADTEST_ENABLED:false}   # 부하 테스트용 API(/internal/loadtest) 켜기. 로컬 측정 때만 true, 배포는 절대 X
   log:
     mode: ${LOG_MODE:ASYNC}   # 감사·행동 로그 (#69) OFF / SYNC / ASYNC
   auth:
