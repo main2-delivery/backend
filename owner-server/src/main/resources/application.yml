@@ -52,6 +52,7 @@ internal:
   api-key: ${INTERNAL_API_KEY:local-internal-key}
   customer-base-url: ${CUSTOMER_BASE_URL:http://localhost:8081}
   delivery-base-url: ${DELIVERY_BASE_URL:http://localhost:8083}   # 조리 완료를 배달 서버로 (#101)
+  ml-base-url: ${ML_BASE_URL:http://localhost:8090}               # 조리시간 예측 ml-python (DUDU-118)
 
 # 이미지 업로드 (DUDU-18). 로컬 폴더에 저장하고 업주 서버가 /images/** 로 내보낸다
 app:
@@ -80,6 +81,9 @@ management:
 ddip:
   monitoring:
     prometheus-base-url: ${PROMETHEUS_BASE_URL:http://localhost:9090}   # 관리자 모니터링 (#53). 배포: infra 사설 IP:9090
+  kitchen:
+    auto-accept-delay: ${AUTO_ACCEPT_DELAY:5s}   # 자동 접수(자동 접수·바쁨 모드) 전 팝업 시간 (DUDU-118). 실제 시간, 배속과 무관
+    auto-reject-delay: ${AUTO_REJECT_DELAY:10s}   # 바쁨 모드 주문 폭주 자동 거절 전 팝업 시간
   simulation:
     speed: ${SIM_SPEED:1}   # 시연 배속 시작값 (DUDU-58). 배포 기본 1, 실행 중 변경은 관리자 화면 → Redis ddip:sim:speed
   log:

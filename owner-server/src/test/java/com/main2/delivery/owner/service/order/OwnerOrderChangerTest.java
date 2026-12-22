@@ -2,6 +2,7 @@ package com.main2.delivery.owner.service.order;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.ErrorCode;
+import com.main2.delivery.core.entity.CookingAcceptKind;
 import com.main2.delivery.core.entity.MenuEntity;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
@@ -14,7 +15,9 @@ import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.kitchen.CookingRecordWriter;
 import com.main2.delivery.owner.service.menu.MenuService;
+import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +40,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -51,12 +55,14 @@ class OwnerOrderChangerTest {
     @Mock OrderItemRepository orderItemRepository;
     @Mock MenuService menuService;
     @Mock ApplicationEventPublisher eventPublisher;
+    @Mock CookingRecordWriter cookingRecordWriter;
+    @Mock SimulationSpeed simulationSpeed;
     @Spy StoreOwnershipChecker storeOwnershipChecker = new StoreOwnershipChecker(null);   // isMine 은 실제 규칙으로
     @InjectMocks OwnerOrderChanger changer;
 
     private OrderEntity order(Long ownerId, OrderStatus status) {
         OwnerEntity owner = mock(OwnerEntity.class);
-        given(owner.getId()).willReturn(ownerId);
+        lenient().when(owner.getId()).thenReturn(ownerId);   // 서버가 부르는 자동 접수·거절은 소유자를 안 봄
         StoreEntity store = StoreEntity.builder().owner(owner).storeName("띱치킨").address("안양시")
                 .lat(BigDecimal.ONE).lng(BigDecimal.ONE).build();
         ReflectionTestUtils.setField(store, "id", 20L);
@@ -159,5 +165,44 @@ class OwnerOrderChangerTest {
 
         given(orderRepository.findById(99L)).willReturn(Optional.empty());
         assertError(() -> changer.accept(OWNER_ID, 99L, 15), OwnerErrorCode.ORDER_NOT_FOUND);
+    }
+
+    @Test
+    @DisplayName("자동 접수는 소유자 검사 없이 접수하고 접수 기록을 AUTO 로 남긴다 (DUDU-119)")
+    void autoAccept() {
+        OrderEntity order = order(OWNER_ID, OrderStatus.PENDING);
+        given(simulationSpeed.speed()).willReturn(1.0);
+
+        changer.autoAccept(10L, 30);
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.ACCEPTED);
+        assertThat(order.getCookingMinutes()).isEqualTo(30);
+        verify(cookingRecordWriter).recordAccept(eq(10L), eq(20L), eq(CookingAcceptKind.AUTO), eq(30), eq(1.0), any());
+    }
+
+    @Test
+    @DisplayName("바쁨 모드 자동 거절: 사유와 함께 REJECTED + ORDER_REJECTED 이벤트, 이미 처리된 주문은 409 (DUDU-119)")
+    void autoReject() {
+        OrderEntity order = order(OWNER_ID, OrderStatus.PENDING);
+
+        changer.autoReject(10L, "주문이 많아 지금은 접수할 수 없어요");
+
+        assertThat(order.getStatus()).isEqualTo(OrderStatus.REJECTED);
+        assertThat(order.getCancelReason()).isEqualTo("주문이 많아 지금은 접수할 수 없어요");
+        ArgumentCaptor<OrderEvent> event = ArgumentCaptor.forClass(OrderEvent.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        assertThat(event.getValue().eventType()).isEqualTo(OrderEventType.ORDER_REJECTED);
+
+        assertError(() -> changer.autoReject(10L, "x"), OwnerErrorCode.ORDER_INVALID_TRANSITION);
+    }
+
+    @Test
+    @DisplayName("자동 처리 멈춤: 내 가게 접수 대기 주문만, 예측 기록에 멈춘 시각을 남긴다 (DUDU-119)")
+    void holdAuto() {
+        order(OWNER_ID, OrderStatus.PENDING);
+        changer.holdAuto(OWNER_ID, 10L);
+        verify(cookingRecordWriter).holdAuto(eq(10L), any());
+
+        assertError(() -> changer.holdAuto(2L, 10L), OwnerErrorCode.ORDER_NOT_OWNER);
     }
 }

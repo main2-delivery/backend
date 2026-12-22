@@ -5,6 +5,7 @@ import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.repository.order.ProcessedEventRepository;
+import com.main2.delivery.owner.service.kitchen.NewOrderCookingFlow;
 import com.main2.delivery.owner.service.order.OrderSseService;
 import com.main2.delivery.owner.service.order.OwnerOrderService;
 import com.main2.delivery.owner.service.settlement.SettlementRecorder;
@@ -35,6 +36,7 @@ class OrderEventHandlerTest {
     @Mock OwnerOrderService ownerOrderService;
     @Mock OrderSseService orderSseService;
     @Mock SettlementRecorder settlementRecorder;
+    @Mock NewOrderCookingFlow newOrderCookingFlow;
     @InjectMocks OrderEventHandler handler;
 
     private OrderEvent event(OrderEventType type, OrderStatus status, Map<String, Object> payload) {

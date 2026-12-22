@@ -1,6 +1,8 @@
 package com.main2.delivery.owner.service.order;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.simulation.SimulationSpeed;
+import com.main2.delivery.core.entity.CookingAcceptKind;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.OrderEvent;
@@ -9,6 +11,7 @@ import com.main2.delivery.owner.dto.menu.MenuFlagRequest;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.kitchen.CookingRecordWriter;
 import com.main2.delivery.owner.service.menu.MenuService;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
@@ -31,11 +34,25 @@ public class OwnerOrderChanger {
     private final MenuService menuService;
     private final ApplicationEventPublisher eventPublisher;
     private final StoreOwnershipChecker storeOwnershipChecker;
+    private final CookingRecordWriter cookingRecordWriter;
+    private final SimulationSpeed simulationSpeed;
 
-    // 접수: PENDING → ACCEPTED
+    // 접수: PENDING → ACCEPTED (점주가 직접)
     @Transactional
     public OrderEntity accept(Long ownerId, Long orderId, int cookingMinutes) {
-        OrderEntity order = findMyOrder(ownerId, orderId);
+        return acceptOrder(findMyOrder(ownerId, orderId), cookingMinutes, CookingAcceptKind.MANUAL);
+    }
+
+    // 바쁨 모드 자동 접수 (DUDU-119). 점주 요청이 아니라 서버가 부르므로 소유자 검사 없이 주문 번호로 찾음
+    @Transactional
+    public OrderEntity autoAccept(Long orderId, int cookingMinutes) {
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BusinessException(OwnerErrorCode.ORDER_NOT_FOUND));
+        return acceptOrder(order, cookingMinutes, CookingAcceptKind.AUTO);
+    }
+
+    private OrderEntity acceptOrder(OrderEntity order, int cookingMinutes, CookingAcceptKind kind) {
+        Long orderId = order.getId();
         requireStatus(order, Set.of(OrderStatus.PENDING));
         order.setStatus(OrderStatus.ACCEPTED);
         order.setAcceptedAt(LocalDateTime.now());
@@ -46,6 +63,10 @@ public class OwnerOrderChanger {
         // items: 매장 관리 서버(store-server)가 레시피대로 재고를 빼는 데 씀 (#36). 빼면 재고 차감이 멈추므로 지우지 말 것
         eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_ACCEPTED, order,
                 Map.of("cookingMinutes", cookingMinutes, "items", acceptedItems(orderId))));
+
+        // 조리 시간 학습용 접수 기록 (DUDU-118): 누가 접수했는지·약속 시간·접수 순간 배속
+        cookingRecordWriter.recordAccept(orderId, order.getStore().getId(), kind, cookingMinutes,
+                simulationSpeed.speed(), order.getAcceptedAt());
         return order;
     }
 
@@ -53,17 +74,38 @@ public class OwnerOrderChanger {
     @Transactional
     public OrderEntity reject(Long ownerId, Long orderId, String reason, List<Long> soldoutMenuIds) {
         OrderEntity order = findMyOrder(ownerId, orderId);
-        requireStatus(order, Set.of(OrderStatus.PENDING));
-        order.setStatus(OrderStatus.REJECTED);
-        order.setCancelReason(reason);
-        order.setCanceledAt(LocalDateTime.now());
+        requireStatus(order, Set.of(OrderStatus.PENDING));   // 품절 처리 전에 먼저 확인
         if (soldoutMenuIds != null) {
             MenuFlagRequest soldOut = new MenuFlagRequest();
             soldOut.setValue(true);
             soldoutMenuIds.forEach(menuId -> menuService.changeSoldOut(ownerId, menuId, soldOut));
         }
+        return rejectOrder(order, reason);
+    }
+
+    // 바쁨 모드 자동 거절 (주문 폭주, DUDU-119). 서버가 부르므로 소유자 검사 없이 주문 번호로 찾음
+    @Transactional
+    public OrderEntity autoReject(Long orderId, String reason) {
+        OrderEntity order = orderRepository.findById(orderId)
+                .orElseThrow(() -> new BusinessException(OwnerErrorCode.ORDER_NOT_FOUND));
+        return rejectOrder(order, reason);
+    }
+
+    private OrderEntity rejectOrder(OrderEntity order, String reason) {
+        requireStatus(order, Set.of(OrderStatus.PENDING));
+        order.setStatus(OrderStatus.REJECTED);
+        order.setCancelReason(reason);
+        order.setCanceledAt(LocalDateTime.now());
         eventPublisher.publishEvent(OrderEvent.of(OrderEventType.ORDER_REJECTED, order, Map.of("reason", reason)));
         return order;
+    }
+
+    // 자동 처리 멈춤 (DUDU-119). 내 가게의 접수 대기 주문만
+    @Transactional
+    public void holdAuto(Long ownerId, Long orderId) {
+        OrderEntity order = findMyOrder(ownerId, orderId);
+        requireStatus(order, Set.of(OrderStatus.PENDING));
+        cookingRecordWriter.holdAuto(orderId, LocalDateTime.now());
     }
 
     // 조리 완료: ACCEPTED·COOKING → COOKED
