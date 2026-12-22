@@ -1,5 +1,7 @@
 package com.main2.delivery.owner.dto.order;
 
+import com.main2.delivery.core.entity.CookingPredictionEntity;
+import com.main2.delivery.owner.service.kitchen.AutoAction;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
 import com.main2.delivery.core.entity.UserEntity;
@@ -39,6 +41,15 @@ public class OwnerOrderResponseDto {
     private String paymentMethod;
     private List<OwnerOrderItemDto> items;
 
+    // 조리 시간 추천 (DUDU-118). 예측이 없으면 모두 null → 화면은 기존처럼 직접 고름
+    private Integer recommendedMinutes;      // 추천 조리 시간(분, 5분 단위)
+    private String recommendDecision;        // MANUAL(기본) / AUTO_ELIGIBLE(자동 접수) / REVIEW(자동 모드 60분 초과) / RESTRICTED(바쁨 모드 폭주)
+    private String recommendSource;          // MODEL(ml-python) / STATS(가게 통계로 대신) / NONE
+    private String acceptedKind;             // MANUAL(점주 접수) / AUTO(자동 접수, DUDU-119)
+    private Integer cookingOrderCount;       // 예측 때 조리 중이던 주문 수 (자동 거절 이유 표시용: 10건 이상이면 주문 폭주)
+    private String autoAction;               // 예약된 자동 처리 ACCEPT / REJECT (접수 대기 중일 때만)
+    private LocalDateTime autoActionAt;      // 자동 처리 예정 시각. 화면 팝업 카운트다운
+
     public static OwnerOrderResponseDto from(OrderEntity order, List<OrderItemEntity> items) {
         return from(order, items, 1);
     }
@@ -69,6 +80,22 @@ public class OwnerOrderResponseDto {
                 .paymentMethod(order.getPaymentMethod())
                 .items(itemDtos)
                 .build();
+    }
+
+    // 예측 기록을 붙임 (없으면 그대로). 자동 처리 예약은 아직 접수 대기(PENDING)일 때만
+    public OwnerOrderResponseDto withPrediction(CookingPredictionEntity prediction, AutoAction.Plan plan) {
+        if (prediction != null) {
+            boolean show = plan != null && "PENDING".equals(status);
+            this.autoAction = show ? plan.kind().name() : null;
+            this.autoActionAt = show ? plan.at() : null;
+            this.recommendedMinutes = prediction.getDisplayMinutes();
+            Object cooking = prediction.getFeatures() == null ? null : prediction.getFeatures().get("cooking_order_count");
+            this.cookingOrderCount = cooking instanceof Number n ? n.intValue() : null;
+            this.recommendDecision = prediction.getDecision() == null ? null : prediction.getDecision().name();
+            this.recommendSource = prediction.getSource().name();
+            this.acceptedKind = prediction.getAcceptedKind() == null ? null : prediction.getAcceptedKind().name();
+        }
+        return this;
     }
 
     // 접수 시각과 조리 예상 시간이 둘 다 있을 때만 계산 (접수 전·V11 전 주문은 null)

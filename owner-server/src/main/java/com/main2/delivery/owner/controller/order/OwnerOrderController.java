@@ -67,6 +67,13 @@ public class OwnerOrderController {
         return ApiResponse.ok(ownerOrderService.reject(user.id(), orderId, request));
     }
 
+    // 4-1. 자동 접수·거절 멈춤 (DUDU-119): 팝업에서 거절을 누르거나 시간을 바꾸면 화면이 부름 → 점주가 직접 처리
+    @PostMapping("/orders/{orderId}/auto-hold")
+    public ApiResponse<Void> holdAuto(@AuthenticationPrincipal LoginUser user, @PathVariable Long orderId) {
+        ownerOrderService.holdAuto(user.id(), orderId);
+        return ApiResponse.ok(null);
+    }
+
     // 5. 조리 완료
     @AuditLog(action = "ORDER_COOKED", targetType = "ORDER", targetId = "#orderId")
     @PostMapping("/orders/{orderId}/cooked")
