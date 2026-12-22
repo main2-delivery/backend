@@ -35,7 +35,7 @@ import tools.jackson.databind.json.JsonMapper;
 @Service
 public class CookingRetrainService {
 
-    static final int MANUAL_MINIMUM = 15;    // ml-python 최소 (학습 10 + 검증 5)
+    public static final int MANUAL_MINIMUM = 15;    // ml-python 최소 (학습 10 + 검증 5)
     static final int MAX_SAMPLES = 500;
     static final double GATE_RATIO = 0.3;
     private static final LocalDateTime BEGINNING = LocalDateTime.of(2000, 1, 1, 0, 0);
