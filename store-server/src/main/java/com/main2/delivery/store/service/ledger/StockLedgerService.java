@@ -4,6 +4,7 @@ import java.time.LocalDate;
 import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -20,6 +21,10 @@ import com.main2.delivery.store.repository.LedgerRow;
 import com.main2.delivery.store.repository.LedgerSearch;
 import com.main2.delivery.store.repository.StockLedgerEntry;
 import com.main2.delivery.store.repository.StockLedgerRepository;
+import com.main2.delivery.store.service.correction.StocktakeIntervalRecorder;
+import com.main2.delivery.store.service.correction.StocktakeSavedEvent;
+import com.main2.delivery.store.tenant.CurrentTenant;
+import com.main2.delivery.store.tenant.TenantContext;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,19 +33,28 @@ import lombok.RequiredArgsConstructor;
 public class StockLedgerService {
     private final IngredientRepository ingredientRepository;
     private final StockLedgerRepository stockLedgerRepository;
+    private final StocktakeIntervalRecorder stocktakeIntervalRecorder;
+    private final ApplicationEventPublisher eventPublisher;
 
     // [목적] 조정: 잠그고 읽기 -> 차이 계산 -> 수량 변경 -> 원장 기록 (한 트랜잭션)
     //      차이가 0이어도 기록 ("이날 세어 봤고 맞았다"는 실사 기록)
+    //      실사(STOCKTAKE)면 직전 실사부터의 구간을 요약해 저장하고, 커밋 후 보정 계산을 시작하라는 신호를 냄 (DUDU-65)
     @Transactional
     public AdjustResponse adjust(Long ingredientId, AdjustRequest req){
         Long current = ingredientRepository.findStockForUpdate(ingredientId)
                         .orElseThrow(() -> new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND));
-        
+
         long actual = req.actualStock();
         long delta = actual - current;
 
         ingredientRepository.updateStock(ingredientId, actual);
-        stockLedgerRepository.insert(StockLedgerEntry.adjust(ingredientId, delta, actual, req.reason()));
+        Long ledgerId = stockLedgerRepository.insertReturningId(StockLedgerEntry.adjust(ingredientId, delta, actual, req.reason()));
+
+        if (req.reason() == AdjustReason.STOCKTAKE){
+            stocktakeIntervalRecorder.record(ingredientId, ledgerId);
+            CurrentTenant tenant = TenantContext.get();
+            eventPublisher.publishEvent(new StocktakeSavedEvent(tenant.storeId(), tenant.schemaName(), ingredientId));
+        }
 
         return new AdjustResponse(ingredientId, delta, actual, req.reason());
     }

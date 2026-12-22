@@ -45,6 +45,18 @@ public class StockLedgerRepository {
         entry.inboundId(), entry.orderId()).update();
     }
 
+    // [목적] 원장 한 줄 추가 + 새 원장 번호 (실사 줄은 실사 구간의 끝으로 쓰므로 번호가 필요)
+    public Long insertReturningId(StockLedgerEntry entry){
+        String sql = "INSERT INTO " + TenantContext.table("stock_ledger")
+                + " (ingredient_id, type, delta, stock_after, reason, inbound_id, order_id)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?)";
+        org.springframework.jdbc.support.KeyHolder keys = new org.springframework.jdbc.support.GeneratedKeyHolder();
+        jdbcClient.sql(sql).params(entry.ingredientId(), entry.type().name(), entry.delta(), entry.stockAfter(),
+                entry.reason() == null ? null : entry.reason().name(),
+                entry.inboundId(), entry.orderId()).update(keys);
+        return keys.getKey().longValue();
+    }
+
     // [목적] 원장 조회 (최신순, 커서 페이징). 조건은 값이 있는 것만 WHERE에 붙임
     //      재료 이름 단위를 보여주려고 재료 표와 JOIN (삭제된 재료도 포함)
     public List<LedgerRow> search(LedgerSearch s){
