@@ -37,6 +37,9 @@ public class RobotLocationService {
     // 로봇 id -> 지금 위치. 스케줄러와 API가 동시에 볼 수 있어 ConcurrentHashMap
     private final Map<Long, LatLng> positions = new ConcurrentHashMap<>();
 
+    // 로봇 id -> 이번 배달에서 지금까지 움직인 거리(m). 배달 완료 때 배터리 차감에 씀
+    private final Map<Long, Double> travelled = new ConcurrentHashMap<>();
+
     public RobotLocationService(DeliveryService deliveryService,
             RobotLocationPublisher robotLocationPublisher,
             RouteService routeService,
@@ -69,6 +72,9 @@ public class RobotLocationService {
     // 위치 하나가 들어왔을 때: 저장 -> 고객 서버로 전송 -> 도착 판정
     public void update(DeliveryEntity delivery, LatLng position) {
         RobotEntity robot = delivery.getRobot();
+        LatLng before = current(robot);
+        double step = GeoMath.meters(before.lat(), before.lng(), position.lat(), position.lng());
+        travelled.merge(robot.getId(), step, (sum, add) -> sum + add);
         positions.put(robot.getId(), position);
         publish(delivery, robot, position);
 
@@ -87,7 +93,8 @@ public class RobotLocationService {
                 deliveryService.start(orderId);
                 log.info("가게 도착, 배달 출발 orderId={} robotId={}", orderId, robot.getId());
             } else if (delivery.getStatus() == DeliveryStatus.DELIVERING) {
-                deliveryService.complete(orderId);
+                deliveryService.complete(orderId, travelled.getOrDefault(robot.getId(), 0.0));
+                travelled.remove(robot.getId()); // 완료가 성공했을 때만 지움 (실패하면 다음 주기에 같은 거리로 다시)
                 positions.remove(robot.getId()); // 이제 DB(고객 집 좌표)가 기준. 다음 배차는 여기서 출발
                 routeService.clear(delivery.getId());
                 log.info("고객 도착, 배달 완료 orderId={} robotId={}", orderId, robot.getId());
@@ -143,4 +150,4 @@ public class RobotLocationService {
         LatLng target = targetOf(delivery);
         return GeoMath.meters(position.lat(), position.lng(), target.lat(), target.lng());
     }
-}
+}
