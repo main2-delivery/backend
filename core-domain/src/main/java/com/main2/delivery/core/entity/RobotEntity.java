@@ -78,6 +78,11 @@ public class RobotEntity extends BaseTimeEntity{
         this.lng = lng;
     }
 
+    // 배터리 사용: 배달 완료 때 움직인 거리만큼 한 번에 차감 (0 밑으로는 안 내려감)
+    public void useBattery(int percent){
+        this.battery = Math.max(0, this.battery - percent);
+    }
+
     // 고장: 배차 명령을 고장으로 거절한 로봇은 정비 상태로 (#111)
     public void breakDown(){
         this.status = RobotStatus.MAINTENANCE;

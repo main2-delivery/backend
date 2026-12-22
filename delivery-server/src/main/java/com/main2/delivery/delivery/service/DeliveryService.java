@@ -23,6 +23,7 @@ import com.main2.delivery.delivery.exception.DeliveryErrorCode;
 import com.main2.delivery.delivery.repository.DeliveryRepository;
 import com.main2.delivery.delivery.repository.OrderRepository;
 import com.main2.delivery.delivery.repository.RobotRepository;
+import com.main2.delivery.delivery.robot.RobotBattery;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -42,6 +43,7 @@ public class DeliveryService {
     private final OrderRepository orderRepository;
     private final RobotRepository robotRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final RobotBattery robotBattery;
 
     // 조리 완료를 받으면 배차 대기 배달을 만든다. 이미 있으면 그대로 둔다 (이벤트 재전송 대비)
     @Transactional 
@@ -101,13 +103,28 @@ public class DeliveryService {
     }
 
      // 배달 완료: DELIVERING → DELIVERED. 주문도 DELIVERED(리뷰 작성 가능), 로봇은 배달지에서 대기로
+     // 수동 완료 API용: 실제로 움직인 거리를 모르니 가게 → 고객 집 직선거리만큼 배터리 차감
     @Transactional 
     public DeliveryResponse complete(Long orderId) {
         DeliveryEntity delivery = findDelivery(orderId);
+        double meters = GeoMath.meters(delivery.getPickupLat(), delivery.getPickupLng(),
+                delivery.getDropoffLat(), delivery.getDropoffLng());
+        return complete(delivery, meters);
+    }
+
+    // 이동 시뮬레이터용: 이번 배달에서 실제로 움직인 거리(로봇 → 가게 → 고객 집)만큼 배터리 차감
+    @Transactional 
+    public DeliveryResponse complete(Long orderId, double travelledMeters) {
+        return complete(findDelivery(orderId), travelledMeters);
+    }
+
+    private DeliveryResponse complete(DeliveryEntity delivery, double travelledMeters) {
         requireStatus(delivery, DeliveryStatus.DELIVERING);
         LocalDateTime now = LocalDateTime.now();
         delivery.complete(now);
-        delivery.getRobot().finishDelivery(delivery.getDropoffLat(), delivery.getDropoffLng());
+        RobotEntity robot = delivery.getRobot();
+        robot.finishDelivery(delivery.getDropoffLat(), delivery.getDropoffLng());
+        robot.useBattery(robotBattery.usage(travelledMeters));
 
         OrderEntity order = delivery.getOrder();
         order.setStatus(OrderStatus.DELIVERED);
