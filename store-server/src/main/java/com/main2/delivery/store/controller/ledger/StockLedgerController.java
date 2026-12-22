@@ -17,6 +17,7 @@ import com.main2.delivery.store.dto.ledger.AdjustReasonResponse;
 import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
 import com.main2.delivery.store.dto.ledger.LedgerPageResponse;
+import com.main2.delivery.store.dto.ledger.LedgerPeriodResponse;
 import com.main2.delivery.store.service.ledger.LedgerType;
 import com.main2.delivery.store.service.ledger.StockLedgerService;
 
@@ -56,4 +57,14 @@ public class StockLedgerController {
         return ApiResponse.ok(stockLedgerService.getLedger(ingredientId, type, from, to, before, size));
     }
 
+
+    // 기간 원장 (원장 탭): from·to 필수, 오래된 순 전부(최대 500줄) + 재료를 고르면 기초·기말
+    @GetMapping("/ledger/period")
+    public ApiResponse<LedgerPeriodResponse> ledgerPeriod(
+            @RequestParam(required = false) Long ingredientId,
+            @RequestParam(required = false) LedgerType type,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to){
+        return ApiResponse.ok(stockLedgerService.getLedgerPeriod(ingredientId, type, from, to));
+    }
 }

@@ -14,6 +14,8 @@ public record LedgerRow(
     long delta,
     long stockAfter,
     AdjustReason reason,
+    Long inboundId,     // 입고(INBOUND)일 때만
+    Long orderId,       // 주문 차감(DEDUCT)·복원(RESTORE)일 때만
     LocalDateTime createdAt
 ) {
     
