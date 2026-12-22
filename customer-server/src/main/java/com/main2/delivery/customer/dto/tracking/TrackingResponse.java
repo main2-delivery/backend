@@ -4,6 +4,7 @@ import java.time.LocalDateTime;
 
 import com.main2.delivery.core.entity.DeliveryEntity;
 import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.event.DeliveryRoute;
 import com.main2.delivery.core.event.RobotLocation;
 
 import lombok.Getter;
@@ -21,9 +22,10 @@ public class TrackingResponse {
     private final LocalDateTime estimatedReadyAt;
     private final Integer remainingMinutes;         // #37
     private final String pin;                       // #104
+    private final DeliveryRoute route;               // 로봇이 가는 길 (단계별 티맵 경로, 없으면 null)
 
     // delivery는 조리 완료 전이면 null, liveRobot은 로봇이 아직 안 움직였으면 null
-    public TrackingResponse(OrderEntity order, LocalDateTime estimatedReadyAt, DeliveryEntity delivery, RobotLocation liveRobot) {
+    public TrackingResponse(OrderEntity order, LocalDateTime estimatedReadyAt, DeliveryEntity delivery, RobotLocation liveRobot, DeliveryRoute route) {
         this.orderId = order.getId();
         this.status = order.getStatus().name();
         this.store = new TrackingPoint(order.getStore().getLat(), order.getStore().getLng());
@@ -33,5 +35,6 @@ public class TrackingResponse {
         this.estimatedReadyAt = estimatedReadyAt;
         this.remainingMinutes = null;
         this.pin = null;
+        this.route = route;
     }
 }

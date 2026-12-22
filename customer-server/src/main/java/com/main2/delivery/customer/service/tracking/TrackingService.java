@@ -19,6 +19,7 @@ import com.main2.delivery.customer.dto.tracking.TrackingResponse;
 import com.main2.delivery.customer.exception.OrderErrorCode;
 import com.main2.delivery.customer.repository.delivery.DeliveryRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
+import com.main2.delivery.customer.repository.tracking.DeliveryRouteCache;
 import com.main2.delivery.customer.repository.tracking.RobotLocationCache;
 import com.main2.delivery.customer.repository.tracking.SseEmitterRepository;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
@@ -43,6 +44,7 @@ public class TrackingService {
     private final DeliveryRepository deliveryRepository;
     private final RobotLocationCache robotLocationCache;
     private final EtaCorrectionService etaCorrectionService;
+    private final DeliveryRouteCache deliveryRouteCache;
 
     // [1] 현재 추적 정보 (추적 화면 진입 시 + 앱이 3초마다). 배달·로봇은 배달 서버가 쓴 테이블을 읽기만
     // 로봇 위치는 DB가 아니라 Redis로 받아 둔 실시간 위치 우선 (#37)
@@ -51,7 +53,8 @@ public class TrackingService {
         OrderEntity order = findMyOrder(userId, orderId);
         DeliveryEntity delivery = deliveryRepository.findByOrderId(orderId).orElse(null);
         return new TrackingResponse(order, trackingRedisRepository.findEstimatedReadyAt(orderId), delivery,
-                robotLocationCache.find(orderId));
+                robotLocationCache.find(orderId),
+                delivery == null ? null : deliveryRouteCache.find(delivery.getId()));
     }
 
     // [2] SSE 구독. 연결 직후 현재 상태를 한번 보내 재연결해도 화면이 일치하게
