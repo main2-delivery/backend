@@ -32,6 +32,8 @@ public class StockLedgerRepository {
         rs.getLong("delta"), 
         rs.getLong("stock_after"), 
         rs.getString("reason") == null ? null : AdjustReason.valueOf(rs.getString("reason")), 
+        rs.getObject("inbound_id", Long.class),
+        rs.getObject("order_id", Long.class),
         rs.getObject("created_at", LocalDateTime.class));
 
     // [목적] 원장 한 줄 추가. 원장은 추가만 한다. (수정, 삭제 메서드를 만들지 않음)
@@ -59,9 +61,10 @@ public class StockLedgerRepository {
 
     // [목적] 원장 조회 (최신순, 커서 페이징). 조건은 값이 있는 것만 WHERE에 붙임
     //      재료 이름 단위를 보여주려고 재료 표와 JOIN (삭제된 재료도 포함)
+    //      inbound_id, order_id 도 같이 읽음: 원장 화면에서 "어느 입고·주문 때문인지" 따라가게
     public List<LedgerRow> search(LedgerSearch s){
         StringBuilder sql =  new StringBuilder(
-            "SELECT l.ledger_id, l.ingredient_id, i.name, i.unit, l.type, l.delta, l.stock_after, l.reason, l.created_at"
+            "SELECT l.ledger_id, l.ingredient_id, i.name, i.unit, l.type, l.delta, l.stock_after, l.reason, l.inbound_id, l.order_id, l.created_at"
             + " FROM " + TenantContext.table("stock_ledger") + " l"
             + " JOIN " + TenantContext.table("ingredient") + " i ON i.ingredient_id = l.ingredient_id"
             + " WHERE 1 = 1");
