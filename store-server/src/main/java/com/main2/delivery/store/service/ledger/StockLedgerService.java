@@ -1,6 +1,7 @@
 package com.main2.delivery.store.service.ledger;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 
@@ -15,6 +16,7 @@ import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
 import com.main2.delivery.store.dto.ledger.LedgerEntryResponse;
 import com.main2.delivery.store.dto.ledger.LedgerPageResponse;
+import com.main2.delivery.store.dto.ledger.LedgerPeriodResponse;
 import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.IngredientRepository;
 import com.main2.delivery.store.repository.LedgerRow;
@@ -94,5 +96,34 @@ public class StockLedgerService {
             page.stream().map(LedgerEntryResponse::from).toList(),
             nextCursor
         );
+    }
+
+    // 기간 원장 한 번에 주는 최대 줄 수. 넘으면 잘라서 주고 truncated 로 알림
+    static final int PERIOD_LIMIT = 500;
+
+    // [목적] 기간 원장 (장부형). 기간 안 기록을 오래된 순으로 전부(최대 500줄) 주고,
+    //      재료를 골랐으면 기초(from 직전 재고)·기말(to 끝 시점 재고)도 같이 줌
+    //      기말은 잘린 목록의 마지막 줄이 아니라 따로 구함 (잘려도, 종류 필터가 있어도 실제 재고)
+    public LedgerPeriodResponse getLedgerPeriod(Long ingredientId, LedgerType type, LocalDate from, LocalDate to){
+        if (from.isAfter(to)){
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "시작일이 종료일보다 늦습니다.");
+        }
+        LocalDateTime start = from.atStartOfDay();
+        LocalDateTime end = to.plusDays(1).atStartOfDay();
+
+        List<LedgerRow> rows = stockLedgerRepository.searchOldestFirst(
+                new LedgerSearch(ingredientId, type, start, end, null, PERIOD_LIMIT + 1));
+        boolean truncated = rows.size() > PERIOD_LIMIT;
+        List<LedgerRow> page = truncated ? rows.subList(0, PERIOD_LIMIT) : rows;
+
+        Long opening = null;
+        Long closing = null;
+        if (ingredientId != null){
+            opening = stockLedgerRepository.findStockBefore(ingredientId, start).orElse(0L);
+            closing = stockLedgerRepository.findStockBefore(ingredientId, end).orElse(0L);
+        }
+
+        return new LedgerPeriodResponse(opening, closing,
+                page.stream().map(LedgerEntryResponse::from).toList(), truncated);
     }
 }

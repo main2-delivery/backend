@@ -5,6 +5,7 @@ package com.main2.delivery.store.repository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -63,6 +64,24 @@ public class StockLedgerRepository {
     //      재료 이름 단위를 보여주려고 재료 표와 JOIN (삭제된 재료도 포함)
     //      inbound_id, order_id 도 같이 읽음: 원장 화면에서 "어느 입고·주문 때문인지" 따라가게
     public List<LedgerRow> search(LedgerSearch s){
+        return search(s, false);
+    }
+
+    // [목적] 기간 원장 (오래된 순). 장부처럼 위에서 아래로 기초 -> 줄별 잔액 -> 기말로 읽히게
+    public List<LedgerRow> searchOldestFirst(LedgerSearch s){
+        return search(s, true);
+    }
+
+    // [목적] 이 시각 직전의 재고 (그 재료의 마지막 원장 줄의 stock_after). 기록이 없으면 비어 있음
+    //      기간 원장의 기초(from 직전)·기말(to 다음 날 0시 직전)에 씀. (ingredient_id, ledger_id) 인덱스를 거꾸로 읽음
+    public Optional<Long> findStockBefore(Long ingredientId, LocalDateTime at){
+        String sql = "SELECT stock_after FROM " + TenantContext.table("stock_ledger")
+                + " WHERE ingredient_id = ? AND created_at < ?"
+                + " ORDER BY ledger_id DESC LIMIT 1";
+        return jdbcClient.sql(sql).params(ingredientId, at).query(Long.class).optional();
+    }
+
+    private List<LedgerRow> search(LedgerSearch s, boolean oldestFirst){
         StringBuilder sql =  new StringBuilder(
             "SELECT l.ledger_id, l.ingredient_id, i.name, i.unit, l.type, l.delta, l.stock_after, l.reason, l.inbound_id, l.order_id, l.created_at"
             + " FROM " + TenantContext.table("stock_ledger") + " l"
@@ -96,7 +115,7 @@ public class StockLedgerRepository {
             params.add(s.before());
         }
 
-        sql.append(" ORDER BY l.ledger_id DESC LIMIT ?");
+        sql.append(oldestFirst ? " ORDER BY l.ledger_id ASC LIMIT ?" : " ORDER BY l.ledger_id DESC LIMIT ?");
         params.add(s.limit());
 
         return jdbcClient.sql(sql.toString()).params(params).query(ROW_MAPPER).list();
