@@ -80,6 +80,8 @@ class CookingPredictionDbTest {
     @DisplayName("재학습 기록(V30): 교체되면 ACTIVE, 다음 모델이 오면 RETIRED, 탈락은 REJECTED")
     void model() {
         LocalDateTime t = LocalDateTime.of(2026, 12, 23, 3, 0, 0, 456_000_000);
+        models.active(CookingDataSource.DEMO).ifPresent(m -> m.retire(t));   // 로컬 DB 에 이미 있는 시연 모델은 (테스트 안에서만) 내림
+        em.flush();
         CookingModelEntity.Scores old = new CookingModelEntity.Scores(8.1, 1.0, 0.47);
         CookingModelEntity first = models.save(CookingModelEntity.of("test-v30-a", CookingDataSource.DEMO, "original", true,
                 28, 12, t, old, new CookingModelEntity.Scores(1.3, 0.6, 0.6), 0.4, t));
