@@ -17,23 +17,25 @@ import com.main2.delivery.core.entity.RobotEntity;
 @Component
 public class SimulatedRobotCommander implements RobotCommander {
 
-    private static final double BATTERY_PER_KM = 10.0; // 1km 가는 데 배터리 10%
-    private static final int BATTERY_RESERVE = 10; // 배달을 마치고도 남겨 둘 최소 배터리
+    private final RobotBattery robotBattery;
 
     // 고장 표시된 로봇 id. 관제 API 스레드가 쓰고 배차 스케줄러 스레드가 읽어서 동시성 Set
     private final Set<Long> faultyRobotIds = ConcurrentHashMap.newKeySet();
+
+    public SimulatedRobotCommander(RobotBattery robotBattery) {
+        this.robotBattery = robotBattery;
+    }
 
     @Override
     public CommandResult dispatch(RobotEntity robot, DeliveryEntity delivery) {
         if (faultyRobotIds.contains(robot.getId())) {
             return CommandResult.reject(RejectReason.FAULT);
         }
-        // 필요한 배터리 = (로봇→가게 + 가게→고객 집) km × 10% + 여유 10%
+        // 필요한 배터리 = (로봇→가게 + 가게→고객 집) km × km당 % + 여유 % (RobotBattery)
         double meters = GeoMath.meters(robot.getLat(), robot.getLng(), delivery.getPickupLat(), delivery.getPickupLng())
                 + GeoMath.meters(delivery.getPickupLat(), delivery.getPickupLng(), delivery.getDropoffLat(),
                         delivery.getDropoffLng());
-        double needed = meters / 1000.0 * BATTERY_PER_KM + BATTERY_RESERVE;
-        if (robot.getBattery() < needed) {
+        if (!robotBattery.enough(robot, meters)) {
             return CommandResult.reject(RejectReason.LOW_BATTERY);
         }
         return CommandResult.accept();
@@ -52,4 +54,4 @@ public class SimulatedRobotCommander implements RobotCommander {
     public boolean isFaulty(Long robotId) {
         return faultyRobotIds.contains(robotId);
     }
-}
+}
