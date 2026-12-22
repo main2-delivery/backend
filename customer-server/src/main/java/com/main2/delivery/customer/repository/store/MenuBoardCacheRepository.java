@@ -26,9 +26,13 @@ public class MenuBoardCacheRepository {
 
     private final StringRedisTemplate redis;
     private final JsonMapper jsonMapper;
+    private final MenuBoardCacheSwitch cacheSwitch;   // 측정용 스위치 (기본 켜짐)
 
     // 캐시된 메뉴판. 없거나 Redis 오류면 null → 부르는 쪽이 DB 에서 읽는다
     public List<MenuResponse> find(Long storeId) {
+        if (!cacheSwitch.isEnabled()) {
+            return null;   // 꺼짐: 캐시를 안 쓰고 DB에서 읽게
+        }
         try {
             String json = redis.opsForValue().get(key(storeId));
             if (json == null) {
@@ -43,10 +47,22 @@ public class MenuBoardCacheRepository {
 
     // 메뉴판 저장. 실패해도 손님 응답에는 영향 없음 (다음 요청이 DB 에서 다시 읽음)
     public void save(Long storeId, List<MenuResponse> menus) {
+        if (!cacheSwitch.isEnabled()) {
+            return;
+        }
         try {
             redis.opsForValue().set(key(storeId), jsonMapper.writeValueAsString(menus), TTL);
         } catch (RuntimeException e) {
             log.warn("메뉴판 캐시 저장 실패 storeId={} : {}", storeId, e.getMessage());
+        }
+    }
+
+    // 가게 메뉴판 캐시 지우기 (측정에서 캐시를 켤 때, 첫 요청이 DB에서 새로 읽어 채우게)
+    public void evict(Long storeId) {
+        try {
+            redis.delete(key(storeId));
+        } catch (RuntimeException e) {
+            log.warn("메뉴판 캐시 지우기 실패 storeId={} : {}", storeId, e.getMessage());
         }
     }
 
