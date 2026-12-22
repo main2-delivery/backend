@@ -1,0 +1,10 @@
+apiVersion: 1
+
+# 파일로 고정한 대시보드 (다시 띄워도 패널·축이 같게)
+providers:
+  - name: ddip
+    folder: DDIP
+    type: file
+    allowUiUpdates: true
+    options:
+      path: /etc/grafana/provisioning/dashboards/json
