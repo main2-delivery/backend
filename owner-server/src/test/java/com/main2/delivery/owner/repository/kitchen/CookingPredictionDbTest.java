@@ -11,9 +11,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.DisabledIfEnvironmentVariable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.core.entity.CookingAcceptKind;
+import com.main2.delivery.core.entity.CookingDataSource;
+import com.main2.delivery.core.entity.CookingModelEntity;
+import com.main2.delivery.core.entity.CookingModelStatus;
 import com.main2.delivery.core.entity.CookingDecision;
 import com.main2.delivery.core.entity.CookingPredictionEntity;
 import com.main2.delivery.core.entity.CookingPredictionSource;
@@ -23,7 +27,7 @@ import com.main2.delivery.core.entity.StoreKitchenEntity;
 
 import jakarta.persistence.EntityManager;
 
-// V29 표가 진짜 MySQL 에서 엔티티와 맞는지 (DUDU-117): Flyway 적용 + Hibernate validate + JSON 칸 저장·읽기
+// V29·V30 표가 진짜 MySQL 에서 엔티티와 맞는지 (DUDU-117): Flyway 적용 + Hibernate validate + JSON 칸 저장·읽기
 // 진짜 DB(도커 MySQL·Redis) 필요. @Transactional 이라 끝나면 되돌림. CI 에서는 건너뜀
 @SpringBootTest
 @Transactional
@@ -32,6 +36,7 @@ class CookingPredictionDbTest {
 
     @Autowired CookingPredictionRepository predictions;
     @Autowired StoreKitchenRepository kitchens;
+    @Autowired CookingModelRepository models;
     @Autowired EntityManager em;
 
     @Test
@@ -69,5 +74,30 @@ class CookingPredictionDbTest {
         em.clear();
 
         assertThat(kitchens.findById(-10L).orElseThrow().getKitchenMode()).isEqualTo(KitchenMode.BUSY);
+    }
+
+    @Test
+    @DisplayName("재학습 기록(V30): 교체되면 ACTIVE, 다음 모델이 오면 RETIRED, 탈락은 REJECTED")
+    void model() {
+        LocalDateTime t = LocalDateTime.of(2026, 12, 23, 3, 0, 0, 456_000_000);
+        CookingModelEntity.Scores old = new CookingModelEntity.Scores(8.1, 1.0, 0.47);
+        CookingModelEntity first = models.save(CookingModelEntity.of("test-v30-a", CookingDataSource.DEMO, "original", true,
+                28, 12, t, old, new CookingModelEntity.Scores(1.3, 0.6, 0.6), 0.4, t));
+        models.save(CookingModelEntity.of("test-v30-b", CookingDataSource.DEMO, "test-v30-a", false,
+                28, 12, t.plusMinutes(5), old, old, 0.4, t.plusMinutes(5)));
+        em.flush();
+        em.clear();
+
+        CookingModelEntity active = models.active(CookingDataSource.DEMO).orElseThrow();
+        assertThat(active.getVersion()).isEqualTo("test-v30-a");
+        assertThat(active.getTrainedUntil()).isEqualTo(t);
+        assertThat(models.latest(CookingDataSource.DEMO, PageRequest.of(0, 1)).get(0).getStatus())
+                .isEqualTo(CookingModelStatus.REJECTED);
+
+        active.retire(t.plusMinutes(10));
+        em.flush();
+        em.clear();
+        assertThat(models.findById(first.getId()).orElseThrow().getStatus()).isEqualTo(CookingModelStatus.RETIRED);
+        assertThat(models.active(CookingDataSource.DEMO)).isEmpty();
     }
 }
