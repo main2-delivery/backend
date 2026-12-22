@@ -78,6 +78,11 @@ ddip:
     time-scale: 20               # 시연 배속. 보도 로봇 1초에 32m, 차도 로봇 160m
     arrival-radius-m: 20         # 이 거리 안에 들어오면 도착으로 판정 (실제 GPS 오차 대비)
     simulation-enabled: true     # 로봇 이동 시뮬레이터. 실제 로봇 GPS가 붙으면 false
+    battery:                     # 배터리 시뮬레이션: 배달하면 줄고, 대기 중엔 충전
+      percent-per-km: 10         # 1km 가는 데 10%
+      reserve-percent: 10        # 배달을 마치고도 남길 최소 배터리. 모자라면 LOW_BATTERY 거절
+      charge-percent-per-minute: 2   # 대기 중 충전 속도 (실제 1분당 %, 배속만큼 빨라짐)
+      charge-interval-ms: 10000  # 충전 주기
     realistic-speed:             # 속도 시뮬레이션 (#121). false면 예전처럼 고정 속도
       enabled: ${REALISTIC_SPEED:false}
       shared-road-factor: 0.7    # 차도·인도 안 나뉜 길
@@ -87,4 +92,4 @@ ddip:
     enabled: ${MQ_ENABLED:false}   # (#57) true: RabbitMQ로 이벤트 / false: 지금처럼 REST
 # 티맵 경로 API (#109). 키는 .env 의 TMAP_APP_KEY, 없으면 직선으로 이동
 tmap:
-  app-key: ${TMAP_APP_KEY:}
+  app-key: ${TMAP_APP_KEY:}
