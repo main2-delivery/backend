@@ -84,6 +84,10 @@ ddip:
   kitchen:
     auto-accept-delay: ${AUTO_ACCEPT_DELAY:5s}   # 자동 접수(자동 접수·바쁨 모드) 전 팝업 시간 (DUDU-118). 실제 시간, 배속과 무관
     auto-reject-delay: ${AUTO_REJECT_DELAY:10s}   # 바쁨 모드 주문 폭주 자동 거절 전 팝업 시간
+    retrain:   # 조리 모델 자동 재학습 (DUDU-116 노트북 07, V30)
+      enabled: ${COOKING_RETRAIN_ENABLED:true}
+      min-samples: ${COOKING_RETRAIN_MIN_SAMPLES:30}   # 마지막 재학습 이후 조리 완료가 이만큼 쌓이면 재학습 (앞 70% 학습, 뒤 30% 검증)
+      check-interval: ${COOKING_RETRAIN_CHECK:60s}
   simulation:
     speed: ${SIM_SPEED:1}   # 시연 배속 시작값 (DUDU-58). 배포 기본 1, 실행 중 변경은 관리자 화면 → Redis ddip:sim:speed
   log:

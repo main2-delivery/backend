@@ -59,6 +59,10 @@ public enum OwnerErrorCode implements ErrorCode {
     SIMULATION_INVALID_SPEED(HttpStatus.BAD_REQUEST, "배속은 1~60 사이로 입력해 주세요."),
     SIMULATION_COOKING_IN_PROGRESS(HttpStatus.CONFLICT, "조리 중인 주문이 있어 배속을 바꿀 수 없습니다. 조리가 끝난 뒤 바꿔 주세요."),
     KITCHEN_INVALID_MODE(HttpStatus.BAD_REQUEST, "mode 는 MANUAL, AUTO, BUSY 중 하나로 보내 주세요."),
+    COOKING_INVALID_SOURCE(HttpStatus.BAD_REQUEST, "source 는 REAL, DEMO 중 하나로 보내 주세요."),
+    COOKING_RETRAIN_NOT_ENOUGH(HttpStatus.BAD_REQUEST, "마지막 재학습 이후 조리 완료 주문이 부족합니다. (15건 이상 필요)"),
+    COOKING_RETRAIN_RUNNING(HttpStatus.CONFLICT, "다른 재학습이 진행 중입니다. 잠시 후 다시 시도해 주세요."),
+    COOKING_RETRAIN_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "조리 예측 서버에서 재학습하지 못했습니다. 잠시 후 다시 시도해 주세요."),
     DELIVERY_SERVER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "배달 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     MONITORING_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "모니터링 서버에 연결할 수 없습니다.");
 
