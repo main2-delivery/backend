@@ -32,6 +32,8 @@ public class PushPolicy {
         switch (type) {
             case ORDER:
                 return setting.orderPush();
+            case CHAT:   // 상담 중 종료 예고 = 서비스 알림이라 주문 알림 설정을 따름 (24시간)
+                return setting.orderPush();
             case REVIEW:
                 return setting.reviewPush() && !night;
             case COUPON:

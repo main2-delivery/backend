@@ -84,14 +84,13 @@ public class AdminStatsRepository {
         RowMapper<AdminRobotResponse> mapper = (rs, rowNum) -> AdminRobotResponse.builder()
                 .robotId(rs.getLong("robot_id"))
                 .name(rs.getString("name"))
-                .type(rs.getString("type"))
                 .status(rs.getString("status"))
                 .lat(rs.getBigDecimal("lat"))
                 .lng(rs.getBigDecimal("lng"))
                 .battery(rs.getInt("battery"))
                 .build();
         return jdbcTemplate.query(
-                "SELECT robot_id, name, type, status, lat, lng, battery FROM robot ORDER BY robot_id", mapper);
+                "SELECT robot_id, name, status, lat, lng, battery FROM robot ORDER BY robot_id", mapper);
     }
 
     // ===== 진행 중 배달 (관제 경로 표시) =====

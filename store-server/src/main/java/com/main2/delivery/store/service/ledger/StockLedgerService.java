@@ -1,9 +1,11 @@
 package com.main2.delivery.store.service.ledger;
 
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -14,12 +16,17 @@ import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
 import com.main2.delivery.store.dto.ledger.LedgerEntryResponse;
 import com.main2.delivery.store.dto.ledger.LedgerPageResponse;
+import com.main2.delivery.store.dto.ledger.LedgerPeriodResponse;
 import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.IngredientRepository;
 import com.main2.delivery.store.repository.LedgerRow;
 import com.main2.delivery.store.repository.LedgerSearch;
 import com.main2.delivery.store.repository.StockLedgerEntry;
 import com.main2.delivery.store.repository.StockLedgerRepository;
+import com.main2.delivery.store.service.correction.StocktakeIntervalRecorder;
+import com.main2.delivery.store.service.correction.StocktakeSavedEvent;
+import com.main2.delivery.store.tenant.CurrentTenant;
+import com.main2.delivery.store.tenant.TenantContext;
 
 import lombok.RequiredArgsConstructor;
 
@@ -28,19 +35,28 @@ import lombok.RequiredArgsConstructor;
 public class StockLedgerService {
     private final IngredientRepository ingredientRepository;
     private final StockLedgerRepository stockLedgerRepository;
+    private final StocktakeIntervalRecorder stocktakeIntervalRecorder;
+    private final ApplicationEventPublisher eventPublisher;
 
     // [목적] 조정: 잠그고 읽기 -> 차이 계산 -> 수량 변경 -> 원장 기록 (한 트랜잭션)
     //      차이가 0이어도 기록 ("이날 세어 봤고 맞았다"는 실사 기록)
+    //      실사(STOCKTAKE)면 직전 실사부터의 구간을 요약해 저장하고, 커밋 후 보정 계산을 시작하라는 신호를 냄 (DUDU-65)
     @Transactional
     public AdjustResponse adjust(Long ingredientId, AdjustRequest req){
         Long current = ingredientRepository.findStockForUpdate(ingredientId)
                         .orElseThrow(() -> new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND));
-        
+
         long actual = req.actualStock();
         long delta = actual - current;
 
         ingredientRepository.updateStock(ingredientId, actual);
-        stockLedgerRepository.insert(StockLedgerEntry.adjust(ingredientId, delta, actual, req.reason()));
+        Long ledgerId = stockLedgerRepository.insertReturningId(StockLedgerEntry.adjust(ingredientId, delta, actual, req.reason()));
+
+        if (req.reason() == AdjustReason.STOCKTAKE){
+            stocktakeIntervalRecorder.record(ingredientId, ledgerId);
+            CurrentTenant tenant = TenantContext.get();
+            eventPublisher.publishEvent(new StocktakeSavedEvent(tenant.storeId(), tenant.schemaName(), ingredientId));
+        }
 
         return new AdjustResponse(ingredientId, delta, actual, req.reason());
     }
@@ -80,5 +96,34 @@ public class StockLedgerService {
             page.stream().map(LedgerEntryResponse::from).toList(),
             nextCursor
         );
+    }
+
+    // 기간 원장 한 번에 주는 최대 줄 수. 넘으면 잘라서 주고 truncated 로 알림
+    static final int PERIOD_LIMIT = 500;
+
+    // [목적] 기간 원장 (장부형). 기간 안 기록을 오래된 순으로 전부(최대 500줄) 주고,
+    //      재료를 골랐으면 기초(from 직전 재고)·기말(to 끝 시점 재고)도 같이 줌
+    //      기말은 잘린 목록의 마지막 줄이 아니라 따로 구함 (잘려도, 종류 필터가 있어도 실제 재고)
+    public LedgerPeriodResponse getLedgerPeriod(Long ingredientId, LedgerType type, LocalDate from, LocalDate to){
+        if (from.isAfter(to)){
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "시작일이 종료일보다 늦습니다.");
+        }
+        LocalDateTime start = from.atStartOfDay();
+        LocalDateTime end = to.plusDays(1).atStartOfDay();
+
+        List<LedgerRow> rows = stockLedgerRepository.searchOldestFirst(
+                new LedgerSearch(ingredientId, type, start, end, null, PERIOD_LIMIT + 1));
+        boolean truncated = rows.size() > PERIOD_LIMIT;
+        List<LedgerRow> page = truncated ? rows.subList(0, PERIOD_LIMIT) : rows;
+
+        Long opening = null;
+        Long closing = null;
+        if (ingredientId != null){
+            opening = stockLedgerRepository.findStockBefore(ingredientId, start).orElse(0L);
+            closing = stockLedgerRepository.findStockBefore(ingredientId, end).orElse(0L);
+        }
+
+        return new LedgerPeriodResponse(opening, closing,
+                page.stream().map(LedgerEntryResponse::from).toList(), truncated);
     }
 }

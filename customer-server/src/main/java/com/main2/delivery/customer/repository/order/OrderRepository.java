@@ -2,6 +2,7 @@ package com.main2.delivery.customer.repository.order;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 
@@ -28,6 +29,14 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long>{
 
     // 내 주문 하나 (남의 주문이면 비어 있음)
     Optional<OrderEntity> findByIdAndUserId(Long orderId, Long userId);
+
+    // 이 사람의 주문 하나 + 가게 (AI 상담 취소 버튼에 가게 이름을 쓰려고. open-in-view=false 라 가게를 같이 가져옴)
+    @EntityGraph (attributePaths = "store")
+    Optional<OrderEntity> findWithStoreByIdAndUserId(Long orderId, Long userId);
+
+    // 진행 중인 내 주문 최신순 최대 5개 (AI 상담 챗봇, 가게를 같이 가져와서 N+1 방지)
+    @EntityGraph (attributePaths = "store")
+    List<OrderEntity> findTop5ByUserIdAndStatusInOrderByIdDesc(Long userId, Collection<OrderStatus> statuses);
 
     // 결제대기 주문만 만료로 (다른 상태면 0건)
     @Modifying(clearAutomatically = true, flushAutomatically = true)

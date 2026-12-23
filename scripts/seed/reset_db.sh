@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # RDS 데이터 초기화 (게이트웨이에서 실행)
-#   ddip     : flyway_schema_history, robot 을 뺀 모든 테이블 비움 + 로봇 10대 처음 위치로
+#   ddip     : flyway_schema_history, robot, hub 를 뺀 모든 테이블 비움 + 로봇 10대 처음 위치로 (거점은 V31이 넣은 그대로)
 #   ddip_saas: tenant 비우고 가게별 스키마(ddip_store_*) 삭제
 #   테이블 구조와 Flyway 기록은 남기므로 서버를 다시 켜도 마이그레이션은 다시 돌지 않음
 # 사용: DB_HOST=<RDS 엔드포인트> bash reset_db.sh [seed.sql]
@@ -22,7 +22,7 @@ saas_sql() { MYSQL_PWD="$SAAS_PW" mysql -h "$HOST" -u ddip_saas "${SSL[@]}" ddip
 # 1) ddip: 지울 테이블 목록을 DB에서 직접 읽음 (마이그레이션으로 테이블이 늘어도 스크립트 수정 불필요)
 TABLES=$(ddip_sql -N -e "SELECT table_name FROM information_schema.tables
   WHERE table_schema = 'ddip' AND table_type = 'BASE TABLE'
-    AND table_name NOT IN ('flyway_schema_history', 'robot')")
+    AND table_name NOT IN ('flyway_schema_history', 'robot', 'hub')")
 
 SQL="SET FOREIGN_KEY_CHECKS = 0;"
 for t in $TABLES; do SQL+=" TRUNCATE TABLE \`$t\`;"; done
@@ -59,4 +59,4 @@ if [ -n "$SEED" ]; then
     ddip_sql -e "SELECT 'store' t, COUNT(*) FROM store UNION ALL SELECT 'menu', COUNT(*) FROM menu
                  UNION ALL SELECT 'owner', COUNT(*) FROM owner UNION ALL SELECT 'user', COUNT(*) FROM \`user\`"
 fi
-echo "== 완료. Redis 비우기와 서버 재시작을 이어서 하세요"
+echo "== 완료. Redis 비우기와 서버 재시작을 이어서 하세요"

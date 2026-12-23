@@ -17,7 +17,6 @@ import lombok.NoArgsConstructor;
 public class RobotResponse {
     private Long robotId;
     private String name;
-    private String type;        // SIDEWALK / ROAD
     private String status;
     private BigDecimal lat;
     private BigDecimal lng;
@@ -27,11 +26,10 @@ public class RobotResponse {
         return RobotResponse.builder()
                 .robotId(robot.getId())
                 .name(robot.getName())
-                .type(robot.getType().name())
                 .status(robot.getStatus().name())
                 .lat(robot.getLat())
                 .lng(robot.getLng())
                 .battery(robot.getBattery())
                 .build();
     }
-}
+}

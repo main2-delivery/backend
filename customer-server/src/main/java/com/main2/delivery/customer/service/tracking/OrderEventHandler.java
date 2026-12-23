@@ -2,10 +2,12 @@ package com.main2.delivery.customer.service.tracking;
 
 import com.main2.delivery.common.log.ActivityType;
 import com.main2.delivery.common.log.UserActivity;
+import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.customer.service.coupon.CouponRestorer;
 import com.main2.delivery.customer.service.eta.EtaCorrectionService;
 import com.main2.delivery.customer.service.timedeal.TimeDealService;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.Map;
@@ -48,6 +50,8 @@ public class OrderEventHandler {
     private final EtaCorrectionService etaCorrectionService;
     // DUDU-113 타임딜: 가게가 타임딜 주문을 거절하면 가게별 거절 횟수 기록
     private final TimeDealService timeDealService;
+    // 시연 배속 (DUDU-58): 조리 15분 → 배속 20이면 실제 45초 (점주 화면과 같은 계산)
+    private final SimulationSpeed simulationSpeed;
 
     @UserActivity(type = ActivityType.ORDER_REJECTED, targetId = "#event.orderId()", userId = "#event.userId()",
             condition = "#event.eventType().name() == 'ORDER_REJECTED'")
@@ -111,7 +115,7 @@ public class OrderEventHandler {
             LocalDateTime base = event.occurredAt() != null
                     ? LocalDateTime.ofInstant(event.occurredAt(), SEOUL)
                     : LocalDateTime.now(SEOUL);
-            estimatedReadyAt = base.plusMinutes(cookingMinutes);
+            estimatedReadyAt = base.plus(simulationSpeed.toReal(Duration.ofMinutes(cookingMinutes)));
             trackingRedisRepository.saveEstimatedReadyAt(event.orderId(), estimatedReadyAt);
         }
 

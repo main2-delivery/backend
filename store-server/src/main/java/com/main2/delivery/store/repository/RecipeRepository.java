@@ -62,6 +62,22 @@ public class RecipeRepository {
         return jdbcClient.sql(sql).param(ingredientId).query(String.class).list();
     }
 
+    // [목적] 실사 보정용: 이 재료를 쓰는 레시피 줄 전부 {menuId: 양} (삭제된 메뉴 포함, 과거 구간에 팔린 만큼 설명해야 함)
+    public java.util.Map<Long, Long> findQuantitiesByIngredient(Long ingredientId){
+        String sql = "SELECT menu_id, quantity FROM " + TenantContext.table("recipe_item") + " WHERE ingredient_id = ?";
+        java.util.Map<Long, Long> out = new java.util.LinkedHashMap<>();
+        jdbcClient.sql(sql).param(ingredientId)
+                .query((rs, n) -> out.put(rs.getLong("menu_id"), rs.getLong("quantity"))).list();
+        return out;
+    }
+
+    // [목적] 실사 보정 반영: 레시피 한 줄의 양만 바꿈. 지금 양이 expected 일 때만 (그사이 바뀌었으면 0줄)
+    public int updateQuantityIf(Long menuId, Long ingredientId, Long expected, Long quantity){
+        String sql = "UPDATE " + TenantContext.table("recipe_item")
+                + " SET quantity = ? WHERE menu_id = ? AND ingredient_id = ? AND quantity = ?";
+        return jdbcClient.sql(sql).params(quantity, menuId, ingredientId, expected).update();
+    }
+
     // [목적] 주문 차감용: 여러 메뉴의 레시피 줄을 한 번에 (재료 이름은 필요 없음)
     //  삭제된 메뉴의 레시피도 포함 (접수 직전에 메뉴가 지워져도 만든 음식만큼은 빼야 함)
     public List<RecipeLine> findLinesByMenuIds(List<Long> menuIds){

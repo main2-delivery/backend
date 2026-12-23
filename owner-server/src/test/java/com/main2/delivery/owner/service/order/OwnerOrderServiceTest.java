@@ -7,7 +7,10 @@ import com.main2.delivery.owner.dto.order.OrderAcceptRequestDto;
 import com.main2.delivery.owner.dto.order.OrderRejectRequestDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
+import com.main2.delivery.owner.repository.kitchen.CookingPredictionRepository;
+import com.main2.delivery.owner.service.kitchen.AutoAction;
 import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -34,6 +37,9 @@ class OwnerOrderServiceTest {
     @Mock StoreOwnershipChecker storeOwnershipChecker;
     @Mock OwnerOrderChanger ownerOrderChanger;
     @Mock OrderSseService orderSseService;
+    @Mock SimulationSpeed simulationSpeed;
+    @Mock CookingPredictionRepository cookingPredictionRepository;
+    @Mock AutoAction autoAction;
     @InjectMocks OwnerOrderService service;
 
     private void assertError(Runnable action, ErrorCode expected) {

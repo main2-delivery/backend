@@ -15,12 +15,11 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import com.main2.delivery.common.util.GeoMath.LatLng;
-import com.main2.delivery.core.entity.RobotType;
 
 import lombok.extern.slf4j.Slf4j;
 
 // 티맵 경로 API로 길 찾기 (#109)
-// 보도 로봇 → 보행자 경로 (인도·횡단보도), 차도 로봇 → 자동차 경로
+// 보도 로봇이라 보행자 경로 (인도·횡단보도). 차도 로봇·자동차 경로는 #129에서 없앰
 // 보행자 경로는 횡단보도 지점·길 종류도 같이 꺼냄 (속도 시뮬레이션, #121)
 // 키가 없거나 호출이 실패하면 empty (직선으로 대신함). 원인은 로그에
 @Slf4j
@@ -29,7 +28,6 @@ public class TmapRouteProvider implements RouteProvider {
 
     private static final String TMAP_URL = "https://apis.openapi.sk.com";
     private static final String PEDESTRIAN_PATH = "/tmap/routes/pedestrian?version=1";
-    private static final String CAR_PATH = "/tmap/routes?version=1";
     private static final String WGS84 = "WGS84GEO";   // 일반 위도·경도 좌표계 (카카오맵·DB와 같음)
 
     private final String appKey;
@@ -48,13 +46,11 @@ public class TmapRouteProvider implements RouteProvider {
     }
 
     @Override
-    public Optional<List<RoutePoint>> find(RobotType type, LatLng from, LatLng to) {
+    public Optional<List<RoutePoint>> find(LatLng from, LatLng to) {
         if (appKey.isBlank()) {
             log.debug("tmap.app-key 가 비어 있어 직선으로 이동");
             return Optional.empty();
         }
-        String path = type == RobotType.ROAD ? CAR_PATH : PEDESTRIAN_PATH;
-
         // 티맵은 X = 경도, Y = 위도
         Map<String, Object> body = new HashMap<>();
         body.put("startX", from.lng());
@@ -68,15 +64,15 @@ public class TmapRouteProvider implements RouteProvider {
 
         try {
             TmapRouteResponse response = restClient.post()
-                    .uri(path)
+                    .uri(PEDESTRIAN_PATH)
                     .header("appKey", appKey)
                     .contentType(MediaType.APPLICATION_JSON)
                     .body(body)
                     .retrieve()
                     .body(TmapRouteResponse.class);
-            List<RoutePoint> points = toPoints(response, type);
+            List<RoutePoint> points = toPoints(response);
             if (points.isEmpty()) {
-                log.warn("티맵 경로 없음 type={} from={} to={}", type, from, to);
+                log.warn("티맵 경로 없음 from={} to={}", from, to);
                 return Optional.empty();
             }
             int crosswalks = 0;
@@ -85,22 +81,21 @@ public class TmapRouteProvider implements RouteProvider {
                     crosswalks++;
                 }
             }
-            log.info("티맵 경로 type={} 점 {}개 횡단보도 {}개", type, points.size(), crosswalks);
+            log.info("티맵 경로 점 {}개 횡단보도 {}개", points.size(), crosswalks);
             return Optional.of(points);
         } catch (RestClientException e) {
-            log.warn("티맵 경로 호출 실패 type={} : {}", type, e.getMessage());
+            log.warn("티맵 경로 호출 실패 : {}", e.getMessage());
             return Optional.empty();
         }
     }
 
     // LineString 좌표를 순서대로 이어 붙이고, 그 길의 종류를 점마다 붙임
     // 횡단보도 Point는 앞 길의 끝점과 같은 자리라서 "마지막으로 넣은 점"에 횡단보도 표시
-    private List<RoutePoint> toPoints(TmapRouteResponse response, RobotType type) {
+    private List<RoutePoint> toPoints(TmapRouteResponse response) {
         List<RoutePoint> points = new ArrayList<>();
         if (response == null) {
             return points;
         }
-        boolean sidewalk = type != RobotType.ROAD;   // 횡단보도·길 종류 코드는 보행자 경로 기준
         boolean crosswalkAhead = false;              // 아직 점이 없을 때 만난 횡단보도 → 첫 점에 붙임
 
         for (TmapRouteResponse.Feature feature : response.getFeatures()) {
@@ -111,7 +106,7 @@ public class TmapRouteProvider implements RouteProvider {
             }
 
             if ("Point".equals(geometry.getType())) {
-                if (sidewalk && properties != null && isCrosswalk(properties.getTurnType())) {
+                if (properties != null && isCrosswalk(properties.getTurnType())) {
                     if (points.isEmpty()) {
                         crosswalkAhead = true;
                     } else {
@@ -126,7 +121,7 @@ public class TmapRouteProvider implements RouteProvider {
             if (!"LineString".equals(geometry.getType())) {
                 continue;
             }
-            PathKind kind = sidewalk ? kindOf(properties) : PathKind.NORMAL;
+            PathKind kind = kindOf(properties);
             for (Object item : geometry.getCoordinates()) {
                 // item = [경도, 위도]
                 if (item instanceof List<?> pair && pair.size() >= 2
@@ -160,4 +155,4 @@ public class TmapRouteProvider implements RouteProvider {
         }
         return PathKind.NORMAL;
     }
-}
+}

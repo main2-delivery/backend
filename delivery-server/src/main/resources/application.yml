@@ -72,12 +72,17 @@ ddip:
     dispatch-interval-ms: 2000   # 배차 대기열 확인 주기
     dispatch-strategy: ${DISPATCH_STRATEGY:NEAREST}   # 배차 방식 (#39) NEAREST / HUNGARIAN. 실행 중엔 PUT /api/delivery/dispatch/strategy
     move-interval-ms: 1000       # 로봇 위치 갱신 주기 (= 위치 전송 주기)
-    speed:                       # 로봇 종류별 실제 속도 m/s (#109)
-      sidewalk-mps: 1.6          # 보도 로봇 (약 시속 5.8km, 실제 배달로봇 수준)
-      road-mps: 8.0              # 차도 로봇 (약 시속 29km)
-    time-scale: 20               # 시연 배속. 보도 로봇 1초에 32m, 차도 로봇 160m
+    speed-mps: 1.6               # 로봇 실제 속도 m/s (보도 로봇, 약 시속 5.8km, 실제 배달로봇 수준). 차도 로봇은 #129에서 없앰
+    time-scale: 20               # 시연 배속. 1초에 32m
     arrival-radius-m: 20         # 이 거리 안에 들어오면 도착으로 판정 (실제 GPS 오차 대비)
     simulation-enabled: true     # 로봇 이동 시뮬레이터. 실제 로봇 GPS가 붙으면 false
+    battery:                     # 배터리 시뮬레이션: 배달하면 줄고, 대기 중엔 충전
+      percent-per-km: 10         # 1km 가는 데 10%
+      reserve-percent: 10        # 배달을 마치고도 남길 최소 배터리. 모자라면 LOW_BATTERY 거절
+      return-percent: 30         # 이 밑이면 소속 거점으로 복귀해 충전 (#128). 거점이 없는 로봇은 제자리 충전
+      charge-percent-per-minute: 2   # 충전 속도 (실제 1분당 %, 배속만큼 빨라짐). 거점에서, 거점 없는 로봇은 제자리에서
+      charge-interval-ms: 10000  # 충전 주기
+    weather: ${WEATHER:CLEAR}    # 시작 날씨 (#127) CLEAR / RAIN / SNOW / STORM. 실행 중엔 관제 화면에서 바꿈
     realistic-speed:             # 속도 시뮬레이션 (#121). false면 예전처럼 고정 속도
       enabled: ${REALISTIC_SPEED:false}
       shared-road-factor: 0.7    # 차도·인도 안 나뉜 길
@@ -88,3 +93,10 @@ ddip:
 # 티맵 경로 API (#109). 키는 .env 의 TMAP_APP_KEY, 없으면 직선으로 이동
 tmap:
   app-key: ${TMAP_APP_KEY:}
+# 기상청 초단기실황 (#127). 키는 .env 의 KMA_SERVICE_KEY (공공데이터포털 "Decoding" 인증키). 비워 두면 관리자가 고른 날씨만 씀
+kma:
+  service-key: ${KMA_SERVICE_KEY:}
+  nx: 59                     # 안양 명학역 격자 (위경도 → 기상청 격자 변환값)
+  ny: 123
+  storm-mm-per-hour: 30      # 1시간 강수량이 이 이상이면 폭우·폭설 (운행 중지)
+  refresh-ms: 600000         # 10분마다 (실황은 1시간에 한 번 바뀜)

@@ -1,6 +1,8 @@
 package com.main2.delivery.owner.service.order;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.simulation.SimulationSpeed;
+import com.main2.delivery.core.entity.CookingPredictionEntity;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
 import com.main2.delivery.core.entity.OrderStatus;
@@ -9,10 +11,13 @@ import com.main2.delivery.owner.dto.order.OrderRejectRequestDto;
 import com.main2.delivery.owner.dto.order.OrderStatusResponseDto;
 import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.repository.kitchen.CookingPredictionRepository;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.kitchen.AutoAction;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,8 +28,10 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
+@Slf4j
 @Service
 @RequiredArgsConstructor
 public class OwnerOrderService {
@@ -36,11 +43,16 @@ public class OwnerOrderService {
     private static final int MIN_COOKING_MINUTES = 5;
     private static final int MAX_COOKING_MINUTES = 120;
 
+    static final String AUTO_REJECT_REASON = "주문이 많아 지금은 접수할 수 없어요";
+
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
     private final StoreOwnershipChecker storeOwnershipChecker;
     private final OwnerOrderChanger ownerOrderChanger;
     private final OrderSseService orderSseService;
+    private final SimulationSpeed simulationSpeed;
+    private final CookingPredictionRepository cookingPredictionRepository;
+    private final AutoAction autoAction;
 
     // 1. 진행 중 주문 (화면을 새로 열거나 SSE 가 다시 붙었을 때)
     @Transactional(readOnly = true)
@@ -71,9 +83,43 @@ public class OwnerOrderService {
 
 
         try {
-            return OrderStatusResponseDto.from(ownerOrderChanger.accept(ownerId, orderId, minutes), minutes);
+            return OrderStatusResponseDto.from(ownerOrderChanger.accept(ownerId, orderId, minutes), minutes,
+                    simulationSpeed.speed());
         } catch (ObjectOptimisticLockingFailureException e) {
             throw new BusinessException(OwnerErrorCode.ORDER_CONCURRENT_UPDATE);
+        }
+    }
+
+    // 3-1. 자동 접수 (자동 접수·바쁨 모드, DUDU-119). 그사이 점주가 먼저 접수·거절했거나 고객이 취소했으면 조용히 건너뜀 → 빈 값
+    public Optional<OrderStatusResponseDto> autoAccept(Long orderId, int minutes) {
+        try {
+            return Optional.of(OrderStatusResponseDto.from(ownerOrderChanger.autoAccept(orderId, minutes), minutes,
+                    simulationSpeed.speed()));
+        } catch (ObjectOptimisticLockingFailureException | BusinessException e) {
+            log.info("자동 접수 건너뜀 orderId={} : {}", orderId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    // 3-2. 바쁨 모드 자동 거절 (주문 폭주, DUDU-119). 그사이 점주가 먼저 처리했으면 빈 값
+    public Optional<OrderStatusResponseDto> autoReject(Long orderId) {
+        try {
+            return Optional.of(OrderStatusResponseDto.from(ownerOrderChanger.autoReject(orderId, AUTO_REJECT_REASON), null));
+        } catch (ObjectOptimisticLockingFailureException | BusinessException e) {
+            log.info("자동 거절 건너뜀 orderId={} : {}", orderId, e.getMessage());
+            return Optional.empty();
+        }
+    }
+
+    // 3-3. 자동 처리 멈춤 (DUDU-119): 점주가 팝업에서 거절을 누르거나 시간을 바꾸면 → 예약을 건너뛰고 점주가 직접 처리
+    // 멈춘 주문서를 다시 보내 다른 탭·창의 카운트다운도 멈춤 (같은 주문번호 new-order → 화면이 덮어씀)
+    // 같은 클래스의 getOrderCard 를 안에서 부르므로 여기에 트랜잭션 (주문자 표시명 지연 로딩, DUDU-96 과 같은 이유)
+    @Transactional
+    public void holdAuto(Long ownerId, Long orderId) {
+        ownerOrderChanger.holdAuto(ownerId, orderId);
+        OwnerOrderResponseDto card = getOrderCard(orderId);
+        if (card != null) {
+            orderSseService.push(card.getStoreId(), "new-order", card);
         }
     }
 
@@ -106,7 +152,9 @@ public class OwnerOrderService {
         if (order == null) {
             return null;
         }
-        return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId));
+        CookingPredictionEntity prediction = cookingPredictionRepository.findById(orderId).orElse(null);
+        return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId), simulationSpeed.speed())
+                .withPrediction(prediction, autoAction.plan(prediction));
     }
 
     // 주문들의 메뉴를 IN 쿼리 한 번으로 가져와 주문별로 묶는다 (N+1 방지)
@@ -118,8 +166,15 @@ public class OwnerOrderService {
             orderItemRepository.findByOrderIdIn(orderIds).forEach(item ->
                     itemsByOrder.computeIfAbsent(item.getOrder().getId(), key -> new ArrayList<>()).add(item));
         }
+        // 조리 시간 추천 (DUDU-118): 주문들의 예측 기록도 한 번에
+        Map<Long, CookingPredictionEntity> predictions = new HashMap<>();
+        if (!orderIds.isEmpty()) {
+            cookingPredictionRepository.findAllById(orderIds).forEach(p -> predictions.put(p.getOrderId(), p));
+        }
+        double speed = simulationSpeed.speed();   // 시연 배속 (DUDU-58). 목록 안에서 같은 값을 쓰게 한 번만 읽음
         List<OwnerOrderResponseDto> result = new ArrayList<>();
-        orders.forEach(order -> result.add(OwnerOrderResponseDto.from(order, itemsByOrder.getOrDefault(order.getId(), List.of()))));
+        orders.forEach(order -> result.add(OwnerOrderResponseDto.from(order, itemsByOrder.getOrDefault(order.getId(), List.of()), speed)
+                .withPrediction(predictions.get(order.getId()), autoAction.plan(predictions.get(order.getId())))));
         return result;
     }
 }

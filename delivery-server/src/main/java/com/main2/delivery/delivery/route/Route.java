@@ -12,7 +12,7 @@ import com.main2.delivery.core.entity.DeliveryStatus;
 //   이동을 시간 단위로 계산 → 대기 시간도 시연 배속만큼 같이 줄어듦
 public class Route {
 
-    private final DeliveryStatus phase;     // 어느 단계의 경로인지 (ASSIGNED: 가게로, DELIVERING: 고객 집으로)
+    private final DeliveryStatus phase;     // 어느 단계의 경로인지 (ASSIGNED: 가게로, DELIVERING: 고객 집으로, null: 거점 복귀 #128)
     private final List<RoutePoint> points;  // 첫 점 = 출발 위치, 마지막 점 = 목적지
     private final double[] speedFactors;    // [k] = 점 k-1 → k 구간의 속도 배수
     private final int[] waitSeconds;        // [k] = 점 k에 닿으면 멈춰 있는 실제 초 (횡단보도 신호)
@@ -60,6 +60,11 @@ public class Route {
         return position;                 // 끝까지 옴 = 목적지 (또는 이번 시간을 신호 대기로 다 씀)
     }
 
+    // 목적지 = 마지막 점 (거점 복귀 도착 판정용, #128)
+    public LatLng destination() {
+        return points.get(points.size() - 1).position();
+    }
+
     // 지금 위치에서 경로를 따라 목적지까지 남은 거리 (미터)
     public double remainingMeters(LatLng position) {
         if (next >= points.size()) {
@@ -85,4 +90,4 @@ public class Route {
         }
         return count;
     }
-}
+}

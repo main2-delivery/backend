@@ -15,8 +15,7 @@ import lombok.NoArgsConstructor;
 public class AdminRobotResponse {
     private Long robotId;
     private String name;
-    private String type;      // SIDEWALK / ROAD
-    private String status;    // IDLE / DELIVERING / MAINTENANCE
+    private String status;    // IDLE / DELIVERING / MAINTENANCE / RETURNING / CHARGING (#128)
     private BigDecimal lat;
     private BigDecimal lng;
     private int battery;

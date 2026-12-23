@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.Duration;
 import java.util.List;
@@ -40,11 +41,13 @@ class MenuBoardCacheRepositoryTest {
     @Mock StringRedisTemplate redis;
     @Mock ValueOperations<String, String> values;
 
+    MenuBoardCacheSwitch cacheSwitch;
     MenuBoardCacheRepository cache;
 
     @BeforeEach
     void setUp() {
-        cache = new MenuBoardCacheRepository(redis, JsonMapper.builder().build());
+        cacheSwitch = new MenuBoardCacheSwitch();
+        cache = new MenuBoardCacheRepository(redis, JsonMapper.builder().build(), cacheSwitch);
     }
 
     private MenuResponse menuResponse(Long menuId, String name, int price, boolean soldOut) {
@@ -120,5 +123,24 @@ class MenuBoardCacheRepositoryTest {
 
         assertThatCode(() -> cache.save(10L, List.of(menuResponse(1L, "후라이드", 23000, false))))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    @DisplayName("스위치를 끄면 캐시를 읽지도 저장하지도 않는다 (캐시 넣기 전처럼 매번 DB)")
+    void switchOff() {
+        cacheSwitch.set(false);
+
+        assertThat(cache.find(10L)).isNull();
+        cache.save(10L, List.of(menuResponse(1L, "후라이드", 23000, false)));
+
+        verifyNoInteractions(redis);
+    }
+
+    @Test
+    @DisplayName("evict 는 그 가게 키만 지운다")
+    void evict() {
+        cache.evict(10L);
+
+        verify(redis).delete("menu-board:10");
     }
 }

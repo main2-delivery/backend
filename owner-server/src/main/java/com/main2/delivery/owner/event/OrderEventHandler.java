@@ -6,6 +6,7 @@ import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.owner.dto.order.OrderStatusResponseDto;
 import com.main2.delivery.owner.dto.order.OwnerOrderResponseDto;
 import com.main2.delivery.owner.repository.order.ProcessedEventRepository;
+import com.main2.delivery.owner.service.kitchen.NewOrderCookingFlow;
 import com.main2.delivery.owner.service.order.OrderSseService;
 import com.main2.delivery.owner.service.order.OwnerOrderService;
 import com.main2.delivery.owner.service.settlement.SettlementRecorder;
@@ -24,6 +25,7 @@ public class OrderEventHandler {
     private final OwnerOrderService ownerOrderService;
     private final OrderSseService orderSseService;
     private final SettlementRecorder settlementRecorder;
+    private final NewOrderCookingFlow newOrderCookingFlow;
 
     public void handle(OrderEvent event) {
         log.info("주문 이벤트 수신 eventId={} type={} orderId={} storeId={}",
@@ -51,7 +53,9 @@ public class OrderEventHandler {
         }
     }
 
-    // 새 주문: 주문서를 만들어 그 가게 화면에 new-order 로 보냄
+    // 새 주문: 주문서를 그 가게 화면에 new-order 로 바로 보내고,
+    // 조리 시간 예측 → 추천 시간이 붙은 주문서를 한 번 더 보냄(화면은 같은 주문을 덮어씀) → 모드에 따라 자동 접수·거절 예약 (DUDU-118·119)
+    // 예측·예약이 실패해도 예외를 던지지 않음 → 새 주문 알림은 그대로 (MQ 재시도 대상 아님)
     private void handleCreated(OrderEvent event) {
         OwnerOrderResponseDto card = ownerOrderService.getOrderCard(event.orderId());
         if (card == null) {
@@ -59,6 +63,11 @@ public class OrderEventHandler {
             return;
         }
         orderSseService.push(event.storeId(), "new-order", card);
+        try {
+            newOrderCookingFlow.handle(event.orderId(), event.storeId());
+        } catch (RuntimeException e) {
+            log.warn("조리 시간 예측·자동 처리 예약 실패 orderId={} : {}", event.orderId(), e.toString());
+        }
     }
 
     // 접수 전 취소: 화면에서 주문을 내리도록 order-status(CANCELED) 로 보냄
