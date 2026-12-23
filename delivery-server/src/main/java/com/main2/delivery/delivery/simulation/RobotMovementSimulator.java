@@ -60,9 +60,9 @@ public class RobotMovementSimulator {
             // 실제 시간 기준으로 이동: 1초 주기 × 배속 20 = 실제 20초만큼 (#121)
             // 보도 로봇 1.6m/s면 32m. 횡단보도 신호 대기·감속 구간이 있으면 그만큼 덜 감
             double realSeconds = intervalSeconds * robotSpeed.timeScale();
-            double realMps = robotSpeed.realMetersPerSecond(robot.getType());
+            double realMps = robotSpeed.realMetersPerSecond();
             LatLng next = route.advance(from, realSeconds, realMps);
             robotLocationService.update(delivery, next);
         }
     }
-}
+}
