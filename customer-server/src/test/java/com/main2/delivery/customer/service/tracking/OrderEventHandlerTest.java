@@ -19,9 +19,11 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.OrderEvent;
@@ -43,6 +45,8 @@ class OrderEventHandlerTest {
     @Mock OrderRepository orderRepository;
     @Mock CouponRestorer couponRestorer;
     @Mock EtaCorrectionService etaCorrectionService;
+    // 배속 1 = 조리 15분 그대로 (기존 기대값 18:35 유지)
+    @Spy SimulationSpeed simulationSpeed = new SimulationSpeed(1);
 
     @Test
     @DisplayName("접수 이벤트면 예상 완료 시각(서울 시각)을 저장하고 앱에 보낸다")
