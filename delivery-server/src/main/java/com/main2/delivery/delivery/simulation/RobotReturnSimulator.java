@@ -63,7 +63,7 @@ public class RobotReturnSimulator {
                 route = routeService.returnRouteOf(robot, from, hub.get());   // 복귀 시작 때만 경로 API 호출
             }
             double realSeconds = intervalSeconds * robotSpeed.timeScale();
-            double realMps = robotSpeed.realMetersPerSecond(robot.getType());   // 날씨 배수 포함
+            double realMps = robotSpeed.realMetersPerSecond();   // 날씨 배수 포함
             LatLng next = route.advance(from, realSeconds, realMps);
             robotLocationService.updateReturning(robot, next, route);
         }

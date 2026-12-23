@@ -62,7 +62,7 @@ public class RouteService {
         }
         List<RoutePoint> points = new ArrayList<>();
         points.add(new RoutePoint(from, PathKind.NORMAL, false));
-        Optional<List<RoutePoint>> road = routeProvider.find(robot.getType(), from, hub);
+        Optional<List<RoutePoint>> road = routeProvider.find(from, hub);
         if (road.isPresent()) {
             points.addAll(road.get());
         }
@@ -93,7 +93,7 @@ public class RouteService {
     private Route buildRoute(DeliveryEntity delivery, LatLng from, LatLng to) {
         List<RoutePoint> points = new ArrayList<>();
         points.add(new RoutePoint(from, PathKind.NORMAL, false));
-        Optional<List<RoutePoint>> road = routeProvider.find(delivery.getRobot().getType(), from, to);
+        Optional<List<RoutePoint>> road = routeProvider.find(from, to);
         if (road.isPresent()) {
             points.addAll(road.get());
         }

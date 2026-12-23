@@ -155,7 +155,7 @@ public class RobotLocationService {
         Route route = routeService.find(delivery.getId());
         int remainingCrosswalks = (route != null && route.isFor(delivery.getStatus())) ? route.remainingCrosswalks() : 0;
 
-        double metersPerSecond = robotSpeed.demoMetersPerSecond(robot.getType());
+        double metersPerSecond = robotSpeed.demoMetersPerSecond();
         robotLocationPublisher.publish(new RobotLocation(
                 delivery.getOrder().getId(),
                 robot.getId(),
@@ -175,7 +175,7 @@ public class RobotLocationService {
         LatLng hub = route.destination();
         double remainingMeters = route.remainingMeters(position);
         double straightMeters = GeoMath.meters(position.lat(), position.lng(), hub.lat(), hub.lng());
-        double metersPerSecond = robotSpeed.demoMetersPerSecond(robot.getType());
+        double metersPerSecond = robotSpeed.demoMetersPerSecond();
         robotLocationPublisher.publishReturn(new RobotLocation(
                 null,
                 robot.getId(),

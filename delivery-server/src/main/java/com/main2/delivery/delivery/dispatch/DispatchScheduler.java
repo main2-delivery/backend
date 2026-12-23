@@ -31,7 +31,6 @@ import lombok.extern.slf4j.Slf4j;
 //   배터리 부족 등 → 그 배달-로봇 짝만 잠깐 제외 (DispatchExclusions)
 // 시도마다 dispatch_attempt에 기록 + 관제 화면 SSE로 전송 (DispatchAttemptService)
 // 회차 루프는 알고리즘 바깥 → 배차 방식은 DispatchStrategyRouter가 설정값으로 고름 (#39)
-// 관제 화면에서 로봇 종류를 정하면 그 종류의 로봇만 후보 (DispatchSettings, #109)
 // 폭우·폭설이면 새 배차를 하지 않음. 배차 대기 배달은 그대로 두었다가 날씨가 바뀌면 다음 주기에 (#127)
 @Slf4j
 @Component
@@ -44,7 +43,6 @@ public class DispatchScheduler {
     private final RobotRepository robotRepository;
     private final DispatchStrategyRouter dispatchStrategyRouter;
     private final DeliveryService deliveryService;
-    private final DispatchSettings dispatchSettings;
     private final DispatchExclusions dispatchExclusions;
     private final RobotCommander robotCommander;
     private final DispatchAttemptService dispatchAttemptService;
@@ -65,13 +63,7 @@ public class DispatchScheduler {
         dispatchExclusions.clearExpired();
 
         // 이번 주기에 쓸 수 있는 로봇 목록. 배정·고장 때마다 빼서 한 로봇을 두 번 고르지 않게
-        // 관제에서 고른 종류만 남김 (전체면 다 남음)
-        List<RobotEntity> idleRobots = new ArrayList<>();
-        for (RobotEntity robot : robotRepository.findByStatus(RobotStatus.IDLE)) {
-            if (dispatchSettings.allows(robot)) {
-                idleRobots.add(robot);
-            }
-        }
+        List<RobotEntity> idleRobots = new ArrayList<>(robotRepository.findByStatus(RobotStatus.IDLE));
 
         for (int round = 1; round <= MAX_ROUNDS; round++) {
             if (pending.isEmpty()) {
