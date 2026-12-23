@@ -65,12 +65,20 @@ public class DispatchAttemptEntity {
     @Column(name = "dispatch_method", nullable = false, length = 20)
     private String dispatchMethod;
 
+    // 배차 명령 당시 배터리·날씨 (#128). 학습 배차의 입력. V31 이전 행은 null
+    @Column(name = "robot_battery")
+    private Integer robotBattery;
+
+    @Column(length = 20)
+    private String weather;
+
     @Column(name = "attempted_at", nullable = false)
     private LocalDateTime attemptedAt;
 
     // 시도 한 번 기록 (정적 팩토리)
     public static DispatchAttemptEntity of(DeliveryEntity delivery, RobotEntity robot, int roundNo,
-            DispatchResult result, RejectReason reason, int distanceM, String dispatchMethod, LocalDateTime attemptedAt) {
+            DispatchResult result, RejectReason reason, int distanceM, String dispatchMethod, String weather,
+            LocalDateTime attemptedAt) {
         DispatchAttemptEntity attempt = new DispatchAttemptEntity();
         attempt.deliveryId = delivery.getId();
         attempt.orderId = delivery.getOrder().getId();
@@ -81,7 +89,9 @@ public class DispatchAttemptEntity {
         attempt.reason = reason;
         attempt.distanceM = distanceM;
         attempt.dispatchMethod = dispatchMethod;
+        attempt.robotBattery = robot.getBattery();
+        attempt.weather = weather;
         attempt.attemptedAt = attemptedAt;
         return attempt;
     }
-}
+}
