@@ -26,4 +26,13 @@ public class RobotLocationPublisher {
             log.warn("로봇 위치 전송 실패 orderId={} : {}", location.orderId(), e.getMessage());
         }
     }
+
+    // 거점 복귀 위치 (#128): 주문이 없어서 고객 서버가 듣는 채널 말고 관리자 관제용 채널로
+    public void publishReturn(RobotLocation location){
+        try{
+            redis.convertAndSend(RobotLocation.RETURN_CHANNEL, jsonMapper.writeValueAsString(location));
+        } catch(RuntimeException e) {
+            log.warn("로봇 복귀 위치 전송 실패 robotId={} : {}", location.robotId(), e.getMessage());
+        }
+    }
 }
