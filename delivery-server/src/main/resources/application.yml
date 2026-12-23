@@ -81,7 +81,8 @@ ddip:
     battery:                     # 배터리 시뮬레이션: 배달하면 줄고, 대기 중엔 충전
       percent-per-km: 10         # 1km 가는 데 10%
       reserve-percent: 10        # 배달을 마치고도 남길 최소 배터리. 모자라면 LOW_BATTERY 거절
-      charge-percent-per-minute: 2   # 대기 중 충전 속도 (실제 1분당 %, 배속만큼 빨라짐)
+      return-percent: 30         # 이 밑이면 소속 거점으로 복귀해 충전 (#128). 거점이 없는 로봇은 제자리 충전
+      charge-percent-per-minute: 2   # 충전 속도 (실제 1분당 %, 배속만큼 빨라짐). 거점에서, 거점 없는 로봇은 제자리에서
       charge-interval-ms: 10000  # 충전 주기
     weather: ${WEATHER:CLEAR}    # 시작 날씨 (#127) CLEAR / RAIN / SNOW / STORM. 실행 중엔 관제 화면에서 바꿈
     realistic-speed:             # 속도 시뮬레이션 (#121). false면 예전처럼 고정 속도
