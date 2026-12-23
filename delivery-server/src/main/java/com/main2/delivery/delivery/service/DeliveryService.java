@@ -102,7 +102,7 @@ public class DeliveryService {
         return DeliveryResponse.from(delivery);
     }
 
-     // 배달 완료: DELIVERING → DELIVERED. 주문도 DELIVERED(리뷰 작성 가능), 로봇은 배달지에서 대기로
+     // 배달 완료: DELIVERING → DELIVERED. 주문도 DELIVERED(리뷰 작성 가능), 로봇은 배달지에서 대기로 (배터리가 기준 밑이면 거점 복귀)
      // 수동 완료 API용: 실제로 움직인 거리를 모르니 가게 → 고객 집 직선거리만큼 배터리 차감
     @Transactional 
     public DeliveryResponse complete(Long orderId) {
@@ -125,6 +125,9 @@ public class DeliveryService {
         RobotEntity robot = delivery.getRobot();
         robot.finishDelivery(delivery.getDropoffLat(), delivery.getDropoffLng());
         robot.useBattery(robotBattery.usage(travelledMeters));
+        if (robotBattery.needsReturn(robot)) {
+            robot.startReturn();   // 배터리가 기준 밑이면 배달지에서 바로 거점으로 (#128)
+        }
 
         OrderEntity order = delivery.getOrder();
         order.setStatus(OrderStatus.DELIVERED);
