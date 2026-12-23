@@ -30,7 +30,7 @@ import lombok.extern.slf4j.Slf4j;
 @RequiredArgsConstructor
 public class ChatSessionService {
     private static final String GREETING = "안녕하세요, 띱 상담센터입니다. 무엇을 도와드릴까요?";
-    private static final String AI_NOTICE = "더 빠르고 편리한 상담을 위해 일부 문의는 AI가 안내해 드려요. 주문 취소 같은 처리는 확인 버튼을 누르셔야 진행돼요.";
+    private static final String AI_NOTICE = "더 빠르고 편리한 상담을 위해 일부 문의는 AI가 안내해 드려요. 남겨 주신 내용은 상담에만 활용돼요.";
     private static final String GENERAL_BUTTON = "일반 문의";
     private static final String GENERAL_REPLY = "어떤 문의가 있으신가요?";
     private static final String IDLE_END = "문의가 없어 상담을 종료했어요. 더 궁금한 점이 있으면 새 상담을 시작해 주세요.";
