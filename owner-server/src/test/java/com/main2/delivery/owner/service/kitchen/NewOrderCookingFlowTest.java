@@ -3,6 +3,7 @@ package com.main2.delivery.owner.service.kitchen;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -141,6 +142,35 @@ class NewOrderCookingFlowTest {
         assertThat(flow.handle(10L, 20L)).isFalse();
         assertThat(flow.handle(11L, 20L)).isFalse();
         assertThat(flow.handle(12L, 20L)).isFalse();
+        verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
+    }
+
+    @Test
+    @DisplayName("재시작 복구: 저장된 예측으로 정해진 시각에 다시 예약, 실행 때는 같은 확인을 거쳐 접수")
+    void recoverSchedule() {
+        CookingPredictionEntity p = prediction(10L, CookingRequestMode.AUTO, CookingDecision.AUTO_ELIGIBLE, 20);
+        org.mockito.BDDMockito.given(recordWriter.prediction(10L)).willReturn(Optional.of(p));
+        org.mockito.BDDMockito.given(recordWriter.mode(20L)).willReturn(KitchenMode.AUTO);
+        org.mockito.BDDMockito.given(ownerOrderService.autoAccept(10L, 20)).willReturn(Optional.of(mock(OrderStatusResponseDto.class)));
+        Instant when = Instant.now().plusSeconds(3);
+
+        flow().schedule(10L, 20L, AutoAction.Kind.ACCEPT, when);
+
+        assertThat(runScheduled()).isEqualTo(when);
+        verify(ownerOrderService).autoAccept(10L, 20);
+        verify(predictionService, never()).predict(any());
+    }
+
+    @Test
+    @DisplayName("너무 늦은 예약은 멈춤으로 바꾸고 주문서를 다시 보낸다 (점주가 직접 처리)")
+    void handOver() {
+        OwnerOrderResponseDto card = OwnerOrderResponseDto.builder().orderId(10L).build();
+        org.mockito.BDDMockito.given(ownerOrderService.getOrderCard(10L)).willReturn(card);
+
+        flow().handOver(10L, 20L);
+
+        verify(recordWriter).holdAuto(eq(10L), any(LocalDateTime.class));
+        verify(orderSseService).push(20L, "new-order", card);
         verify(taskScheduler, never()).schedule(any(Runnable.class), any(Instant.class));
     }
 }
