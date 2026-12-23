@@ -84,6 +84,7 @@ ddip:
   kitchen:
     auto-accept-delay: ${AUTO_ACCEPT_DELAY:5s}   # 자동 접수(자동 접수·바쁨 모드) 전 팝업 시간 (DUDU-118). 실제 시간, 배속과 무관
     auto-reject-delay: ${AUTO_REJECT_DELAY:10s}   # 바쁨 모드 주문 폭주 자동 거절 전 팝업 시간
+    auto-recover-limit: ${AUTO_RECOVER_LIMIT:3m}   # 서버 재시작 후 예정 시각이 이만큼 넘게 지난 자동 처리는 하지 않고 점주가 직접 (DUDU-116)
     retrain:   # 조리 모델 자동 재학습 (DUDU-116 노트북 07, V30)
       enabled: ${COOKING_RETRAIN_ENABLED:true}
       min-samples: ${COOKING_RETRAIN_MIN_SAMPLES:30}   # 마지막 재학습 이후 조리 완료가 이만큼 쌓이면 재학습 (앞 70% 학습, 뒤 30% 검증)

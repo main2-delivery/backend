@@ -45,6 +45,10 @@ public class TimeDealService {
 
     private static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
     private static final int DEFAULT_RADIUS_M = 3000;
+    // 시연 버튼으로 만드는 타임딜 (성결대 근처에 아웃닭 범계점·산본역점이 있음)
+    private static final String DEMO_BRAND = "아웃닭";
+    private static final String DEMO_MENU = "순살 양념치킨";
+    private static final int DEMO_MINUTES = 30;
 
     private final TimeDealRepository timeDealRepository;
     private final TimeDealStockRedisRepository stockRepository;
@@ -91,6 +95,26 @@ public class TimeDealService {
             status = "OPEN";
         }
         return new TimeDealResponse(deal, status);
+    }
+
+    // [2-1] 시연 버튼: 지금부터 30분 동안 아웃닭 순살 양념치킨 반값 (앱 홈 [T] 버튼)
+    // 진행 중이거나 곧 시작할 타임딜이 있으면 새로 만들지 않고 그걸 그대로 돌려줌 (한 번에 하나만)
+    @Transactional
+    public TimeDealResponse startDemo() {
+        LocalDateTime now = LocalDateTime.now(SEOUL).withNano(0);
+        LocalDateTime end = now.plusMinutes(DEMO_MINUTES);
+        if (timeDealRepository.countOverlap(now, end) > 0) {
+            return findCurrent();
+        }
+        TimeDealCreateRequest req = new TimeDealCreateRequest();
+        req.setBrandKeyword(DEMO_BRAND);
+        req.setMenuKeyword(DEMO_MENU);
+        req.setDiscountPercent(50);
+        req.setTotalQuantity(300);
+        req.setStartsAt(now);
+        req.setEndsAt(end);
+        create(req);
+        return findCurrent();
     }
 
     // [3] 타임딜 브랜드 가게 중 내 기본 주소로 배달 가능한 곳 (가까운 순, DUDU-38 Geohash 재사용)

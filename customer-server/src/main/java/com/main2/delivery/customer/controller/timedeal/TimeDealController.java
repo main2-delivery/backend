@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -28,6 +29,12 @@ public class TimeDealController {
     @GetMapping("/current")
     public ApiResponse<TimeDealResponse> current() {
         return ApiResponse.ok(timeDealService.findCurrent());
+    }
+
+    // 시연 버튼: 지금부터 30분짜리 타임딜 만들기 (이미 있으면 그걸 그대로)
+    @PostMapping("/demo")
+    public ApiResponse<TimeDealResponse> startDemo() {
+        return ApiResponse.ok(timeDealService.startDemo());
     }
 
     // 타임딜 브랜드 가게 중 내 주소로 배달 가능한 곳
