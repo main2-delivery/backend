@@ -23,6 +23,8 @@ import com.main2.delivery.core.entity.CookingPredictionEntity;
 import com.main2.delivery.core.entity.CookingPredictionSource;
 import com.main2.delivery.core.entity.CookingRequestMode;
 import com.main2.delivery.core.entity.KitchenMode;
+import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.entity.StoreKitchenEntity;
 
 import jakarta.persistence.EntityManager;
@@ -101,5 +103,15 @@ class CookingPredictionDbTest {
         em.clear();
         assertThat(models.findById(first.getId()).orElseThrow().getStatus()).isEqualTo(CookingModelStatus.RETIRED);
         assertThat(models.active(CookingDataSource.DEMO)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("재시작 복구 대상 조회: 접수 대기 주문 중 접수·멈춤 기록이 없는 예측만 (DUDU-116)")
+    void waiting() {
+        for (CookingPredictionEntity p : predictions.waiting(OrderStatus.PENDING)) {
+            assertThat(em.find(OrderEntity.class, p.getOrderId()).getStatus()).isEqualTo(OrderStatus.PENDING);
+            assertThat(p.getAcceptedAt()).isNull();
+            assertThat(p.getAutoHeldAt()).isNull();
+        }
     }
 }
