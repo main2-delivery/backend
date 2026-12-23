@@ -65,7 +65,10 @@ public enum StoreErrorCode implements ErrorCode {
     // [목적] 제안 뒤에 레시피가 바뀜 (점주가 직접 수정 등) → 409. 다음 실사 때 새 기준으로 다시 계산
     CORRECTION_STALE(HttpStatus.CONFLICT, "그사이 레시피가 바뀌었습니다. 다음 실사 후 다시 제안해 드릴게요."),
     // [목적] 삭제 안 된 메뉴의 레시피에 쓰이는 재료를 삭제하려 함 → 409 (레시피에서 먼저 빼야 함)
-    INGREDIENT_IN_RECIPE(HttpStatus.CONFLICT, "레시피에서 쓰는 재료는 삭제할 수 없습니다.");
+    INGREDIENT_IN_RECIPE(HttpStatus.CONFLICT, "레시피에서 쓰는 재료는 삭제할 수 없습니다."),
+    // [목적] 자동 발주 (DUDU-42)
+    AUTO_ORDER_DISABLED(HttpStatus.BAD_REQUEST, "자동 발주가 꺼져 있습니다. 먼저 켜 주세요."),
+    AUTO_ORDER_PLAN_NOT_FOUND(HttpStatus.NOT_FOUND, "자동 발주로 만든 발주서가 아닙니다.");
 
     private final HttpStatus status;
     private final String message;
