@@ -83,6 +83,7 @@ ddip:
       reserve-percent: 10        # 배달을 마치고도 남길 최소 배터리. 모자라면 LOW_BATTERY 거절
       charge-percent-per-minute: 2   # 대기 중 충전 속도 (실제 1분당 %, 배속만큼 빨라짐)
       charge-interval-ms: 10000  # 충전 주기
+    weather: ${WEATHER:CLEAR}    # 시작 날씨 (#127) CLEAR / RAIN / SNOW / STORM. 실행 중엔 관제 화면에서 바꿈
     realistic-speed:             # 속도 시뮬레이션 (#121). false면 예전처럼 고정 속도
       enabled: ${REALISTIC_SPEED:false}
       shared-road-factor: 0.7    # 차도·인도 안 나뉜 길
@@ -92,4 +93,11 @@ ddip:
     enabled: ${MQ_ENABLED:false}   # (#57) true: RabbitMQ로 이벤트 / false: 지금처럼 REST
 # 티맵 경로 API (#109). 키는 .env 의 TMAP_APP_KEY, 없으면 직선으로 이동
 tmap:
-  app-key: ${TMAP_APP_KEY:}
+  app-key: ${TMAP_APP_KEY:}
+# 기상청 초단기실황 (#127). 키는 .env 의 KMA_SERVICE_KEY (공공데이터포털 "Decoding" 인증키). 비워 두면 관리자가 고른 날씨만 씀
+kma:
+  service-key: ${KMA_SERVICE_KEY:}
+  nx: 59                     # 안양 명학역 격자 (위경도 → 기상청 격자 변환값)
+  ny: 123
+  storm-mm-per-hour: 30      # 1시간 강수량이 이 이상이면 폭우·폭설 (운행 중지)
+  refresh-ms: 600000         # 10분마다 (실황은 1시간에 한 번 바뀜)

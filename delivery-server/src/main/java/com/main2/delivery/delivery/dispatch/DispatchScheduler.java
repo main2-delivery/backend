@@ -20,6 +20,7 @@ import com.main2.delivery.delivery.robot.RobotCommander;
 import com.main2.delivery.delivery.service.DeliveryService;
 import com.main2.delivery.delivery.service.DispatchAttemptService;
 import com.main2.delivery.delivery.service.RobotService;
+import com.main2.delivery.delivery.weather.WeatherSettings;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -31,6 +32,7 @@ import lombok.extern.slf4j.Slf4j;
 // 시도마다 dispatch_attempt에 기록 + 관제 화면 SSE로 전송 (DispatchAttemptService)
 // 회차 루프는 알고리즘 바깥 → 배차 방식은 DispatchStrategyRouter가 설정값으로 고름 (#39)
 // 관제 화면에서 로봇 종류를 정하면 그 종류의 로봇만 후보 (DispatchSettings, #109)
+// 폭우·폭설이면 새 배차를 하지 않음. 배차 대기 배달은 그대로 두었다가 날씨가 바뀌면 다음 주기에 (#127)
 @Slf4j
 @Component
 @RequiredArgsConstructor
@@ -47,12 +49,17 @@ public class DispatchScheduler {
     private final RobotCommander robotCommander;
     private final DispatchAttemptService dispatchAttemptService;
     private final RobotService robotService;
+    private final WeatherSettings weatherSettings;
 
     @Scheduled(fixedDelayString = "${ddip.delivery.dispatch-interval-ms}")
     public void dispatch() {
         List<DeliveryEntity> pending = new ArrayList<>(
                 deliveryRepository.findByStatusOrderByCreatedAtAsc(DeliveryStatus.WAITING));
         if (pending.isEmpty()) {
+            return;
+        }
+        if (weatherSettings.current().haltsDispatch()) {
+            log.debug("운행 중지 날씨({}), 배차 대기 {}건", weatherSettings.current(), pending.size());
             return;
         }
         dispatchExclusions.clearExpired();
@@ -134,4 +141,4 @@ public class DispatchScheduler {
         log.warn("배차 거절({}) {}회차 orderId={} robot={} → 다음 회차에 다른 로봇",
                 command.reason(), round, orderId, robot.getName());
     }
-}
+}

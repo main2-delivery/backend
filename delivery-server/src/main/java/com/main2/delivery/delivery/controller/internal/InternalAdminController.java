@@ -6,9 +6,14 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.main2.delivery.common.exception.BusinessException;
+import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.common.response.ApiResponse;
 import com.main2.delivery.delivery.dispatch.DispatchMethod;
 import com.main2.delivery.delivery.dispatch.DispatchSettings;
+import com.main2.delivery.delivery.weather.Weather;
+import com.main2.delivery.delivery.weather.WeatherSettings;
+import com.main2.delivery.delivery.weather.WeatherStatusResponse;
 
 import lombok.RequiredArgsConstructor;
 
@@ -21,7 +26,10 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class InternalAdminController {
 
+    private static final String AUTO = "AUTO";   // 날씨 자동(기상청 실황) 모드 (#127)
+
     private final DispatchSettings dispatchSettings;
+    private final WeatherSettings weatherSettings;
 
     @GetMapping("/dispatch/strategy")
     public ApiResponse<String> dispatchStrategy() {
@@ -33,5 +41,31 @@ public class InternalAdminController {
     public ApiResponse<String> changeDispatchStrategy(@RequestParam DispatchMethod method) {
         dispatchSettings.setMethod(method);
         return ApiResponse.ok(method.name());
+    }
+
+    // 날씨 (#127): 지금 적용 중인 날씨 + 자동(기상청)/수동 + 마지막 실제 날씨
+    @GetMapping("/weather")
+    public ApiResponse<WeatherStatusResponse> weather() {
+        return ApiResponse.ok(WeatherStatusResponse.from(weatherSettings));
+    }
+
+    // ?weather=RAIN (수동으로 고정) / ?weather=AUTO (기상청 실황 따르기). 없는 이름이면 400
+    // 다음 이동·배차 주기부터 바로 적용
+    @PutMapping("/weather")
+    public ApiResponse<WeatherStatusResponse> changeWeather(@RequestParam String weather) {
+        if (AUTO.equals(weather)) {
+            weatherSettings.useObserved();
+        } else {
+            weatherSettings.change(parse(weather));
+        }
+        return ApiResponse.ok(WeatherStatusResponse.from(weatherSettings));
+    }
+
+    private Weather parse(String weather) {
+        try {
+            return Weather.valueOf(weather);
+        } catch (IllegalArgumentException e) {
+            throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT);
+        }
     }
 }

@@ -15,6 +15,7 @@ import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.common.internal.InternalApiKeyFilter;
 import com.main2.delivery.common.response.ApiResponse;
+import com.main2.delivery.owner.admin.dto.AdminWeatherResponse;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 
 import lombok.extern.slf4j.Slf4j;
@@ -30,6 +31,9 @@ public class DeliveryAdminClient {
 
     // 배달 서버 응답 { success, data: "HUNGARIAN", error } 를 그대로 받기 위한 타입 정보 (제네릭이라 이렇게 넘김)
     private static final ParameterizedTypeReference<ApiResponse<String>> STRING_RESPONSE =
+            new ParameterizedTypeReference<>() {
+            };
+    private static final ParameterizedTypeReference<ApiResponse<AdminWeatherResponse>> WEATHER_RESPONSE =
             new ParameterizedTypeReference<>() {
             };
 
@@ -64,10 +68,29 @@ public class DeliveryAdminClient {
                 .body(STRING_RESPONSE));
     }
 
+    // 날씨 (#127): 지금 날씨 + 자동(기상청)/수동
+    public AdminWeatherResponse getWeather() {
+        return call(() -> restClient.get()
+                .uri("/internal/admin/weather")
+                .retrieve()
+                .body(WEATHER_RESPONSE));
+    }
+
+    // weather = CLEAR / RAIN / SNOW / STORM (수동 고정) 또는 AUTO (기상청 실황 따르기)
+    public AdminWeatherResponse changeWeather(String weather) {
+        return call(() -> restClient.put()
+                .uri(uriBuilder -> uriBuilder.path("/internal/admin/weather")
+                        .queryParam("weather", weather)
+                        .build())
+                .retrieve()
+                .body(WEATHER_RESPONSE));
+    }
+
     // 호출 공통: 응답에서 data 만 꺼내고, 실패를 우리 에러 코드로 바꿈
-    private String call(Supplier<ApiResponse<String>> request) {
+    // 응답 data 타입이 문자열(배차 방식)·객체(날씨)로 달라서 제네릭 T
+    private <T> T call(Supplier<ApiResponse<T>> request) {
         try {
-            ApiResponse<String> response = request.get();
+            ApiResponse<T> response = request.get();
             if (response == null || !response.success()) {
                 throw new BusinessException(OwnerErrorCode.DELIVERY_SERVER_UNAVAILABLE);
             }
