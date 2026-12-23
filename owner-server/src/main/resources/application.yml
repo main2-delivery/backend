@@ -90,6 +90,19 @@ ddip:
       check-interval: ${COOKING_RETRAIN_CHECK:60s}
   simulation:
     speed: ${SIM_SPEED:1}   # 시연 배속 시작값 (DUDU-58). 배포 기본 1, 실행 중 변경은 관리자 화면 → Redis ddip:sim:speed
+  churn:   # 고객 이탈 예측 (DUDU-130). 학습·예측은 ml-python /churn/run, 결과는 churn_run·churn_prediction (V33)
+    schedule-enabled: ${CHURN_SCHEDULE_ENABLED:true}
+    cron: ${CHURN_CRON:0 0 7 * * *}   # 매일 07시 (한국 시간). 서버가 꺼져 있는 시간이면 운영 시간 안으로 바꿀 것
+    window-days: 60     # 특징을 모으는 기간
+    horizon-days: 30    # 이 기간 동안 주문이 없으면 이탈
+    min-train-rows: 50
+  ml-data:   # ml-python 과 CSV 주고받는 저장소 (DUDU-130). ml-python 은 DB 에 안 붙음
+    store: ${ML_DATA_STORE:local}                         # local = 내 PC 폴더 (개발), s3 = S3 버킷 (배포)
+    local-dir: ${ML_DATA_DIR:${user.home}/ddip-ml-data}   # local 일 때. ml-python 의 ML_DATA_DIR 과 같은 폴더
+    bucket: ${ML_DATA_BUCKET:}                            # s3 일 때. 키는 안 씀 → EC2 IAM 역할
+    region: ${AWS_REGION:ap-northeast-2}
+  insight:   # 운영 인사이트 카드 (DUDU-131). ml-python /insight/daily (Gemini, 실패 시 규칙 문구)
+    cache-minutes: 60
   log:
     mode: ${LOG_MODE:ASYNC}   # 감사·행동 로그 (#69) OFF / SYNC / ASYNC
   auth:
