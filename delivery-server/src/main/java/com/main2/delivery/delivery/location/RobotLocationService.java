@@ -18,17 +18,20 @@ import com.main2.delivery.core.event.RobotLocation;
 import com.main2.delivery.delivery.route.Route;
 import com.main2.delivery.delivery.route.RouteService;
 import com.main2.delivery.delivery.service.DeliveryService;
+import com.main2.delivery.delivery.service.RobotService;
 
 import lombok.extern.slf4j.Slf4j;
 
 // 로봇 위치가 들어왔을 때 할 일을 한 곳에 모음
 // 위치 출처: 지금은 이동 시뮬레이터, 실제 로봇이 붙으면 GPS 수신 API가 같은 update()를 부름
-// 이동 중 위치는 메모리에만 두고, DB에는 단계가 바뀔 때만 저장 (출발: 가게 좌표, 완료: 고객 집 좌표)
+// 이동 중 위치는 메모리에만 두고, DB에는 단계가 바뀔 때만 저장 (출발: 가게 좌표, 완료: 고객 집 좌표, 거점 도착: 거점 좌표)
+// 거점 복귀(#128)도 같은 위치·이동 거리 맵을 씀 → 복귀하며 쓴 배터리도 도착 때 한 번에 차감
 @Slf4j
 @Service
 public class RobotLocationService {
 
     private final DeliveryService deliveryService;
+    private final RobotService robotService;
     private final RobotLocationPublisher robotLocationPublisher;
     private final RouteService routeService;
     private final RobotSpeed robotSpeed;
@@ -37,15 +40,17 @@ public class RobotLocationService {
     // 로봇 id -> 지금 위치. 스케줄러와 API가 동시에 볼 수 있어 ConcurrentHashMap
     private final Map<Long, LatLng> positions = new ConcurrentHashMap<>();
 
-    // 로봇 id -> 이번 배달에서 지금까지 움직인 거리(m). 배달 완료 때 배터리 차감에 씀
+    // 로봇 id -> 이번 배달(또는 거점 복귀)에서 지금까지 움직인 거리(m). 완료·거점 도착 때 배터리 차감에 씀
     private final Map<Long, Double> travelled = new ConcurrentHashMap<>();
 
     public RobotLocationService(DeliveryService deliveryService,
+            RobotService robotService,
             RobotLocationPublisher robotLocationPublisher,
             RouteService routeService,
             RobotSpeed robotSpeed,
             @Value("${ddip.delivery.arrival-radius-m}") double arrivalRadiusM) {
         this.deliveryService = deliveryService;
+        this.robotService = robotService;
         this.robotLocationPublisher = robotLocationPublisher;
         this.routeService = routeService;
         this.robotSpeed = robotSpeed;
@@ -83,6 +88,30 @@ public class RobotLocationService {
         // 좌표가 딱 같을 때가 아니라 반경 안이면 도착 (실제 GPS는 몇~수십 m씩 흔들림)
         if (remaining <= arrivalRadiusM) {
             arrive(delivery, robot);
+        }
+    }
+
+    // 거점 복귀 중 위치 하나 (#128): 저장 -> 관제 화면으로 전송 -> 거점 도착 판정
+    public void updateReturning(RobotEntity robot, LatLng position, Route route) {
+        LatLng before = current(robot);
+        double step = GeoMath.meters(before.lat(), before.lng(), position.lat(), position.lng());
+        travelled.merge(robot.getId(), step, (sum, add) -> sum + add);
+        positions.put(robot.getId(), position);
+        publishReturn(robot, position, route);
+
+        LatLng hub = route.destination();
+        double remaining = GeoMath.meters(position.lat(), position.lng(), hub.lat(), hub.lng());
+        if (remaining > arrivalRadiusM) {
+            return;
+        }
+        try {
+            robotService.arriveHub(robot.getId(), hub, travelled.getOrDefault(robot.getId(), 0.0));
+            travelled.remove(robot.getId());
+            positions.remove(robot.getId()); // 이제 DB(거점 좌표)가 기준
+            routeService.clearReturn(robot.getId());
+            log.info("거점 도착, 충전 시작 robotId={}", robot.getId());
+        } catch (ObjectOptimisticLockingFailureException | BusinessException e) {
+            log.warn("거점 도착 처리 실패, 다음 주기에 다시 판정 robotId={} : {}", robot.getId(), e.getMessage());
         }
     }
 
@@ -138,6 +167,26 @@ public class RobotLocationService {
                 remainingMeters,
                 straightMeters,
                 remainingCrosswalks,
+                Instant.now()));
+    }
+
+    // 관제 화면용 복귀 위치 전송 (#128). 주문이 없으니 orderId null, 단계 TO_HUB
+    private void publishReturn(RobotEntity robot, LatLng position, Route route) {
+        LatLng hub = route.destination();
+        double remainingMeters = route.remainingMeters(position);
+        double straightMeters = GeoMath.meters(position.lat(), position.lng(), hub.lat(), hub.lng());
+        double metersPerSecond = robotSpeed.demoMetersPerSecond(robot.getType());
+        robotLocationPublisher.publishReturn(new RobotLocation(
+                null,
+                robot.getId(),
+                robot.getName(),
+                position.lat(),
+                position.lng(),
+                RobotLocation.TO_HUB,
+                Math.round(remainingMeters / metersPerSecond),
+                remainingMeters,
+                straightMeters,
+                0,
                 Instant.now()));
     }
 
