@@ -14,7 +14,6 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 import com.main2.delivery.common.response.ApiResponse;
-import com.main2.delivery.core.entity.RobotType;
 import com.main2.delivery.delivery.dispatch.DispatchMethod;
 import com.main2.delivery.delivery.dispatch.DispatchSettings;
 import com.main2.delivery.delivery.dto.DeliveryResponse;
@@ -89,19 +88,6 @@ public class DeliveryController {
         return ApiResponse.ok(robotService.repair(robotId));
     }
 
-    // 배차할 로봇 종류 (#109). ALL = 전체
-    @GetMapping("/dispatch/robot-type")
-    public ApiResponse<String> dispatchRobotType() {
-        return ApiResponse.ok(robotTypeName(dispatchSettings.getRobotType()));
-    }
-
-    // 배차할 로봇 종류 바꾸기 (관제 화면 DUDU-53). ?type=SIDEWALK / ROAD, 빼면 전체
-    @PutMapping("/dispatch/robot-type")
-    public ApiResponse<String> changeDispatchRobotType(@RequestParam(required = false) RobotType type) {
-        dispatchSettings.setRobotType(type);
-        return ApiResponse.ok(robotTypeName(type));
-    }
-
     // 배차 방식 (#39). NEAREST / HUNGARIAN
     @GetMapping("/dispatch/strategy")
     public ApiResponse<String> dispatchStrategy() {
@@ -114,8 +100,4 @@ public class DeliveryController {
         dispatchSettings.setMethod(method);
         return ApiResponse.ok(method.name());
     }
-
-    private String robotTypeName(RobotType type) {
-        return type == null ? "ALL" : type.name();
-    }
-}
+}
