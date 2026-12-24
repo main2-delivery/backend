@@ -73,6 +73,12 @@ public class CookingFeatureCalculator {
                 calculate(order, orderItemRepository.findByOrderId(orderId))));
     }
 
+    // 지금 이 가게 조리 중(접수·조리) 주문 수, 이 주문은 빼고. 자동 접수 실행 직전 재확인용 (NewOrderCookingFlow.run)
+    @Transactional(readOnly = true)
+    public int cookingNow(Long storeId, Long orderId) {
+        return (int) repository.countStoreOrders(storeId, COOKING, orderId);
+    }
+
     // 관리자 시뮬레이터 (DUDU-116): 이 가게에 지금 메뉴 menuCount 개(각 1개)짜리 주문이 들어왔다고 보고 계산. 주문은 만들지 않음
     // 카테고리가 없는 가게 → 빈 값
     @Transactional(readOnly = true)

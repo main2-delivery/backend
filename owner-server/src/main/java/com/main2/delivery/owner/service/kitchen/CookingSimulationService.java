@@ -84,7 +84,7 @@ public class CookingSimulationService {
                 p75 = stats[1];
                 from = CookingPredictionSource.STATS;
             }
-            CookingPolicy.Result result = CookingPolicy.decide(mode, cooking, p50, p75);
+            CookingPolicy.Result result = CookingPolicy.decide(mode, cooking, p50);
             points.add(new Point(cooking, round1(p50), round1(p75), result.displayMinutes(), result.decision().name(), from.name()));
         }
         long elapsed = (System.nanoTime() - start) / 1_000_000;
