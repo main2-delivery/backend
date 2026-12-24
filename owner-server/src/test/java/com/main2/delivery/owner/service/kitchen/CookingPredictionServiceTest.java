@@ -61,7 +61,7 @@ class CookingPredictionServiceTest {
         service.predict(10L);
 
         verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(CookingRequestMode.BUSY), eq(CookingPredictionSource.MODEL),
-                eq("original"), eq(15.4), eq(18.3), eq(20), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
+                eq("original"), eq(15.4), eq(18.3), eq(15), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
     }
 
     @Test
@@ -80,7 +80,7 @@ class CookingPredictionServiceTest {
     }
 
     @Test
-    @DisplayName("조리 중이 학습 범위(8건)를 넘으면 넘는 1건마다 P50 +3.5분, P75 +4분: 12건 → 25.6+14 = 39.6 → 40분")
+    @DisplayName("조리 중이 학습 범위(8건)를 넘으면 넘는 1건마다 P50 +3.5분, P75 +4분: 12건 → 25.6+14 = 39.6 → 40분 (자동 접수 모드 10건 이상 → 점주 선택)")
     void beyondTraining() {
         pending(12, 15, 18);
         given(recordWriter.mode(20L)).willReturn(KitchenMode.AUTO);
@@ -91,7 +91,7 @@ class CookingPredictionServiceTest {
         service.predict(10L);
 
         verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(CookingRequestMode.AUTO), eq(CookingPredictionSource.MODEL),
-                eq("original"), eq(39.6), eq(47.3), eq(40), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
+                eq("original"), eq(39.6), eq(47.3), eq(40), eq(CookingDecision.REVIEW), eq(FEATURES), any());
     }
 
     @Test
@@ -102,7 +102,7 @@ class CookingPredictionServiceTest {
     }
 
     @Test
-    @DisplayName("통계 대체도 밀린 주문을 반영: 조리 중 4건이면 P50 +14분, P75 +16분 → 바쁨 모드 P75 38 → 40분")
+    @DisplayName("통계 대체도 밀린 주문을 반영: 조리 중 4건이면 P50 +14분, P75 +16분 → 바쁨 모드도 P50 31.5 → 30분")
     void statsBacklog() {
         pending(4, 17.5, 22);
         given(recordWriter.mode(20L)).willReturn(KitchenMode.BUSY);
@@ -112,7 +112,7 @@ class CookingPredictionServiceTest {
         service.predict(10L);
 
         verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(CookingRequestMode.BUSY), eq(CookingPredictionSource.STATS),
-                isNull(), eq(31.5), eq(38.0), eq(40), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
+                isNull(), eq(31.5), eq(38.0), eq(30), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
     }
 
     @Test
