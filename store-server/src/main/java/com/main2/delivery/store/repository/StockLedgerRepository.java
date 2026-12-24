@@ -5,6 +5,8 @@ package com.main2.delivery.store.repository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.jdbc.core.RowMapper;
@@ -122,4 +124,19 @@ public class StockLedgerRepository {
     }
 
 
+
+    // [목적] 기간 안 주문 차감 요약: 재료별 쓴 양(차감 − 되돌림), 재료가 빠진 주문 수
+    public Map<Long, Long> sumOrderUsage(LocalDateTime from, LocalDateTime to){
+        String sql = "SELECT ingredient_id, -SUM(delta) AS used FROM " + TenantContext.table("stock_ledger")
+                + " WHERE type IN ('DEDUCT', 'RESTORE') AND created_at >= ? AND created_at < ? GROUP BY ingredient_id";
+        Map<Long, Long> out = new HashMap<>();
+        jdbcClient.sql(sql).params(from, to).query((rs, n) -> out.put(rs.getLong("ingredient_id"), rs.getLong("used"))).list();
+        return out;
+    }
+
+    public long countDeductedOrders(LocalDateTime from, LocalDateTime to){
+        String sql = "SELECT COUNT(DISTINCT order_id) FROM " + TenantContext.table("stock_ledger")
+                + " WHERE type = 'DEDUCT' AND order_id IS NOT NULL AND created_at >= ? AND created_at < ?";
+        return jdbcClient.sql(sql).params(from, to).query(Long.class).single();
+    }
 }

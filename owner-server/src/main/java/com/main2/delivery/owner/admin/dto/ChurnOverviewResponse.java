@@ -1,0 +1,24 @@
+package com.main2.delivery.owner.admin.dto;
+
+import java.util.List;
+
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
+
+// 관리자 이탈 위험 화면 (DUDU-130): 마지막 실행 성능 + 위험 단계별 인원 + 위험 높은 순 고객
+@Getter
+@Builder
+@NoArgsConstructor
+@AllArgsConstructor
+public class ChurnOverviewResponse {
+    private ChurnRunResponse run;             // 아직 한 번도 안 돌렸으면 null
+    private long highRisk;                    // 확률 0.7 이상
+    private long mediumRisk;                  // 0.4 이상 0.7 미만
+    private List<ChurnCustomerResponse> customers;
+
+    public static ChurnOverviewResponse empty() {
+        return ChurnOverviewResponse.builder().customers(List.of()).build();
+    }
+}

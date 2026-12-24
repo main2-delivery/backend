@@ -2,4 +2,8 @@ dependencies {
     implementation project(':core-domain')
     implementation 'org.springframework.boot:spring-boot-starter-data-redis'
     implementation 'org.springframework.boot:spring-boot-starter-actuator'
+
+    // 이탈 예측 학습 데이터 CSV 를 S3 로 ml-python 과 주고받기 (DUDU-130). 자격 증명은 EC2 IAM 역할 (키 없음)
+    implementation platform('software.amazon.awssdk:bom:2.57.4')
+    implementation 'software.amazon.awssdk:s3'
 }
