@@ -12,7 +12,7 @@ import org.springframework.web.client.RestClient;
 
 // [목적] ml-python 실사 보정 계산 POST /stock-correction/fit 호출 (DUDU-65)
 //  ml-python 은 계산만 하고 아무것도 저장하지 않음. 실패하면 예외 → 부르는 쪽이 기록만 하고 넘어감 (실사 저장은 이미 끝남)
-//  주소는 internal.ml-base-url (환경 변수 INTERNAL_MLBASEURL 로 바꿀 수 있음, 없으면 로컬 8090)
+//  주소는 internal.ml-base-url (.env ML_BASE_URL, 없으면 로컬 8090)
 @Component
 public class StockCorrectionClient {
 

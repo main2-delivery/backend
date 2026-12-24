@@ -36,9 +36,11 @@ spring:
 # [목적] 서버 간 호출 설정
 #  api-key: owner-server 에 보낼 공유 키 (.env INTERNAL_API_KEY, 모든 서버가 같은 값)
 #  owner-base-url: 가게 주인을 물어볼 owner-server 주소
+#  ml-base-url: 자동 발주·실사 보정 계산을 맡기는 ml-python 주소 (.env ML_BASE_URL, owner-server 와 같은 이름)
 internal:
   api-key: ${INTERNAL_API_KEY:local-internal-key}
   owner-base-url: ${OWNER_BASE_URL:http://localhost:8082}
+  ml-base-url: ${ML_BASE_URL:http://localhost:8090}
 
 management:
   endpoints:
