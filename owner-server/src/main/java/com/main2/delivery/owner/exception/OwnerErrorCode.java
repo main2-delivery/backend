@@ -63,6 +63,7 @@ public enum OwnerErrorCode implements ErrorCode {
     COOKING_RETRAIN_NOT_ENOUGH(HttpStatus.BAD_REQUEST, "마지막 재학습 이후 조리 완료 주문이 부족합니다. (15건 이상 필요)"),
     COOKING_RETRAIN_RUNNING(HttpStatus.CONFLICT, "다른 재학습이 진행 중입니다. 잠시 후 다시 시도해 주세요."),
     COOKING_RETRAIN_FAILED(HttpStatus.SERVICE_UNAVAILABLE, "조리 예측 서버에서 재학습하지 못했습니다. 잠시 후 다시 시도해 주세요."),
+    COOKING_SIMULATION_NO_CATEGORY(HttpStatus.BAD_REQUEST, "업종이 정해지지 않은 가게는 조리 시간을 예측할 수 없습니다."),
     DELIVERY_SERVER_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "배달 서버에 연결할 수 없습니다. 잠시 후 다시 시도해 주세요."),
     MONITORING_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "모니터링 서버에 연결할 수 없습니다."),
     CHURN_RUNNING(HttpStatus.CONFLICT, "이탈 예측이 이미 진행 중입니다. 잠시 후 다시 확인해 주세요."),

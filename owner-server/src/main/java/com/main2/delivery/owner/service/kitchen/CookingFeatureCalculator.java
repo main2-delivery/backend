@@ -18,6 +18,7 @@ import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderItemEntity;
 import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.core.entity.StoreEntity;
 import com.main2.delivery.owner.repository.kitchen.CookingFeatureRepository;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
@@ -39,6 +40,7 @@ public class CookingFeatureCalculator {
     private static final int STORE_SAMPLES = 30;
     private static final int CATEGORY_SAMPLES = 100;
     private static final double FALLBACK_P75_RATIO = 1.3;   // 가게 75% 값이 없을 때 중앙값 × 1.3
+    private static final Long NO_ORDER = -1L;   // 시뮬레이션: 빼고 셀 주문 없음
     private static final long CATEGORY_CACHE_MILLIS = 60_000;   // 카테고리 통계는 1분 재사용 (주문마다 전체를 훑지 않게)
 
     // 학습 데이터(V2 합성 10만 건)의 카테고리별 조리 시간 중앙값. 1 치킨 ~ 14 아시안 (store_category 번호와 같음)
@@ -71,15 +73,27 @@ public class CookingFeatureCalculator {
                 calculate(order, orderItemRepository.findByOrderId(orderId))));
     }
 
-    private CookingFeatures calculate(OrderEntity order, List<OrderItemEntity> items) {
-        int categoryId = order.getStore().getCategory().getId().intValue();
-        Long storeId = order.getStore().getId();
-        LocalDateTime at = order.getCreatedAt() != null ? order.getCreatedAt() : LocalDateTime.now();
+    // 관리자 시뮬레이터 (DUDU-116): 이 가게에 지금 메뉴 menuCount 개(각 1개)짜리 주문이 들어왔다고 보고 계산. 주문은 만들지 않음
+    // 카테고리가 없는 가게 → 빈 값
+    @Transactional(readOnly = true)
+    public Optional<CookingFeatures> simulate(StoreEntity store, int menuCount, LocalDateTime at) {
+        if (store.getCategory() == null || !TRAIN_CATEGORY_MEDIAN.containsKey(store.getCategory().getId().intValue())) {
+            return Optional.empty();
+        }
+        return Optional.of(calculate(store, NO_ORDER, at, menuCount, menuCount));
+    }
 
-        int menuCount = items.size();
+    private CookingFeatures calculate(OrderEntity order, List<OrderItemEntity> items) {
+        LocalDateTime at = order.getCreatedAt() != null ? order.getCreatedAt() : LocalDateTime.now();
         int totalQuantity = items.stream().mapToInt(OrderItemEntity::getQuantity).sum();
-        int cookingCount = (int) repository.countStoreOrders(storeId, COOKING, order.getId());
-        int pendingCount = (int) repository.countStoreOrders(storeId, PENDING, order.getId());
+        return calculate(order.getStore(), order.getId(), at, items.size(), totalQuantity);
+    }
+
+    private CookingFeatures calculate(StoreEntity storeEntity, Long orderId, LocalDateTime at, int menuCount, int totalQuantity) {
+        int categoryId = storeEntity.getCategory().getId().intValue();
+        Long storeId = storeEntity.getId();
+        int cookingCount = (int) repository.countStoreOrders(storeId, COOKING, orderId);
+        int pendingCount = (int) repository.countStoreOrders(storeId, PENDING, orderId);
         int hour = at.getHour();
         int dayOfWeek = at.getDayOfWeek().getValue() - 1;   // 월=0
         Duration tenMinutes = simulationSpeed.toReal(Duration.ofMinutes(10));
