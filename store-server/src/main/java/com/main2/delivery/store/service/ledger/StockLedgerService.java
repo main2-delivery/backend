@@ -12,11 +12,13 @@ import org.springframework.transaction.annotation.Transactional;
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.store.dto.ledger.AdjustReasonResponse;
+import com.main2.delivery.store.service.autoorder.StockLoweredEvent;
 import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
 import com.main2.delivery.store.dto.ledger.LedgerEntryResponse;
 import com.main2.delivery.store.dto.ledger.LedgerPageResponse;
 import com.main2.delivery.store.dto.ledger.LedgerPeriodResponse;
+import com.main2.delivery.store.dto.ledger.TodayUsageResponse;
 import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.IngredientRepository;
 import com.main2.delivery.store.repository.LedgerRow;
@@ -52,10 +54,14 @@ public class StockLedgerService {
         ingredientRepository.updateStock(ingredientId, actual);
         Long ledgerId = stockLedgerRepository.insertReturningId(StockLedgerEntry.adjust(ingredientId, delta, actual, req.reason()));
 
+        CurrentTenant tenant = TenantContext.get();
         if (req.reason() == AdjustReason.STOCKTAKE){
             stocktakeIntervalRecorder.record(ingredientId, ledgerId);
-            CurrentTenant tenant = TenantContext.get();
             eventPublisher.publishEvent(new StocktakeSavedEvent(tenant.storeId(), tenant.schemaName(), ingredientId));
+        }
+        if (delta < 0){
+            // 줄었으면 커밋 뒤 자동 발주 확인 (DUDU-42)
+            eventPublisher.publishEvent(new StockLoweredEvent(tenant.storeId(), tenant.schemaName()));
         }
 
         return new AdjustResponse(ingredientId, delta, actual, req.reason());
@@ -125,5 +131,14 @@ public class StockLedgerService {
 
         return new LedgerPeriodResponse(opening, closing,
                 page.stream().map(LedgerEntryResponse::from).toList(), truncated);
+    }
+
+    // [목적] 오늘 주문 차감 요약 (재고 현황의 '오늘 자동 차감'·'오늘 사용')
+    public TodayUsageResponse getTodayUsage(){
+        LocalDateTime start = LocalDate.now().atStartOfDay();
+        LocalDateTime end = start.plusDays(1);
+        return new TodayUsageResponse(
+                stockLedgerRepository.countDeductedOrders(start, end),
+                stockLedgerRepository.sumOrderUsage(start, end));
     }
 }

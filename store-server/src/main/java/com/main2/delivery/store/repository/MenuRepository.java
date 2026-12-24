@@ -22,7 +22,8 @@ public class MenuRepository {
     private static final RowMapper<MenuRow> ROW_MAPPER = (rs, rowNum) -> new MenuRow(
             rs.getLong("menu_id"),
             rs.getString("name"),
-            rs.getObject("price", Integer.class));
+            rs.getObject("price", Integer.class),
+            rs.getInt("recipe_count"));
 
     // [목적] 메뉴 한 줄 덮어쓰기. 없으면 넣고, 있으면 "더 새로운 변경"일 때만 바꿈
     //  - new.* = 이번에 넣으려던 값, menu.* = 지금 저장된 값 (둘 다 occurred_at 이 있어서 앞에 꼭 붙여야 함)
@@ -59,8 +60,10 @@ public class MenuRepository {
 
     // [목적] 레시피 화면용: 삭제 안 된 메뉴 (번호순 = 업주 서버 순서와 같음)
     public List<MenuRow> findAll(){
-        String sql = "SELECT menu_id, name, price FROM " + TenantContext.table("menu")
-                + " WHERE deleted_at IS NULL ORDER BY menu_id";
+        String sql = "SELECT m.menu_id, m.name, m.price,"
+                + " (SELECT COUNT(*) FROM " + TenantContext.table("recipe_item") + " r WHERE r.menu_id = m.menu_id) AS recipe_count"
+                + " FROM " + TenantContext.table("menu") + " m"
+                + " WHERE m.deleted_at IS NULL ORDER BY m.menu_id";
         return jdbcClient.sql(sql).query(ROW_MAPPER).list();
     }
 

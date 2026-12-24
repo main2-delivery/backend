@@ -18,6 +18,7 @@ import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
 import com.main2.delivery.store.dto.ledger.LedgerPageResponse;
 import com.main2.delivery.store.dto.ledger.LedgerPeriodResponse;
+import com.main2.delivery.store.dto.ledger.TodayUsageResponse;
 import com.main2.delivery.store.service.ledger.LedgerType;
 import com.main2.delivery.store.service.ledger.StockLedgerService;
 
@@ -66,5 +67,11 @@ public class StockLedgerController {
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to){
         return ApiResponse.ok(stockLedgerService.getLedgerPeriod(ingredientId, type, from, to));
+    }
+
+    // 오늘 주문 차감 요약 (재고 현황)
+    @GetMapping("/ledger/today")
+    public ApiResponse<TodayUsageResponse> todayUsage(){
+        return ApiResponse.ok(stockLedgerService.getTodayUsage());
     }
 }

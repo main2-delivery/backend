@@ -4,12 +4,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 
 import com.main2.delivery.store.event.OrderEventMessage;
 import com.main2.delivery.store.repository.OrderDeductionRepository;
 import com.main2.delivery.store.repository.TenantRepository;
 import com.main2.delivery.store.repository.TenantRow;
+import com.main2.delivery.store.service.autoorder.StockLoweredEvent;
 import com.main2.delivery.store.tenant.CurrentTenant;
 import com.main2.delivery.store.tenant.TenantContext;
 
@@ -26,6 +28,7 @@ public class OrderStockService {
     private final TenantRepository tenantRepository;
     private final OrderDeductor orderDeductor;
     private final OrderDeductionRepository orderDeductionRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     public void handle(OrderEventMessage event){
         // 가입 안 한(또는 해지한) 가게 → 무시 (예외를 던지면 재시도·DLQ 로 가므로 조용히 끝냄)
@@ -47,6 +50,8 @@ public class OrderStockService {
                     return;
                 }
                 TenantContext.run(current, () -> orderDeductor.deduct(event.orderId(), event.occurredAt(), items));
+                // 차감은 끝났고(커밋됨) 재고가 줄었으니 자동 발주 확인 (비동기, DUDU-42)
+                eventPublisher.publishEvent(new StockLoweredEvent(tenant.storeId(), tenant.schemaName()));
             }
             case "ORDER_CANCELED" -> TenantContext.run(current, () -> {
                 if (orderDeductionRepository.exists(event.orderId())){
