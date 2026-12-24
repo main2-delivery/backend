@@ -68,11 +68,18 @@ public class CookingPredictionService {
         // ml-python 실패 → 가게 최근 30건(없으면 카테고리) 중앙값·75% + 밀린 주문만큼 더해 같은 규칙 판정
         // 조리 중 1건마다 P50 +3.5분, P75 +4분 (학습 데이터: 조리 중 0건 중앙값 16.6분 → 4건 29.9분)
         int cooking = f.cookingOrderCount();
-        double p50 = f.storeMedian() + STATS_P50_PER_COOKING * cooking;
-        double p75 = Math.max(p50, f.storeP75() + STATS_P75_PER_COOKING * cooking);
+        double[] stats = statsEstimate(f, cooking);
+        double p50 = stats[0];
+        double p75 = stats[1];
         CookingPolicy.Result result = CookingPolicy.decide(mode, cooking, p50, p75);
         return recordWriter.savePrediction(input.orderId(), input.storeId(), mode, CookingPredictionSource.STATS,
                 null, round2(p50), round2(p75), result.displayMinutes(), result.decision(), f.features(), now);
+    }
+
+    // ml-python 없이 가게 통계로 계산한 {P50, P75}. 관리자 시뮬레이터(CookingSimulationService)도 같은 식을 씀
+    static double[] statsEstimate(CookingFeatures f, int cooking) {
+        double p50 = f.storeMedian() + STATS_P50_PER_COOKING * cooking;
+        return new double[] {p50, Math.max(p50, f.storeP75() + STATS_P75_PER_COOKING * cooking)};
     }
 
     private static double round2(double v) {
