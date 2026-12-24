@@ -17,7 +17,7 @@ import com.main2.delivery.owner.service.kitchen.CookingSimulationService;
 import lombok.RequiredArgsConstructor;
 
 // 관리자 조리 시간 시뮬레이터 (DUDU-116). /api/owner/admin/** 라 관리자만 (AdminAccessInterceptor)
-// 주문을 만들지 않고 "조리 중 주문이 0~15건이면 이 가게 예측·판정이 어떻게 되나"를 계산만 함
+// 주문을 만들지 않고 "조리 중 주문이 0~20건이면 이 가게 예측·판정이 어떻게 되나"를 계산만 함
 @RestController
 @RequestMapping("/api/owner/admin/cooking-simulation")
 @RequiredArgsConstructor

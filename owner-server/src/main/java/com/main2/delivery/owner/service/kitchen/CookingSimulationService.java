@@ -26,14 +26,14 @@ import com.main2.delivery.owner.service.kitchen.CookingFeatureCalculator.Cooking
 import lombok.RequiredArgsConstructor;
 
 // 관리자 조리 시간 시뮬레이터 (DUDU-116): "주방이 바빠지면 예측·판정이 어떻게 바뀌나"를 한 번에 보여 줌
-//   가게의 지금 통계로 메뉴 menuCount 개 주문의 입력 13개를 만들고, 조리 중 주문 수만 0~15건으로 바꿔 예측
+//   가게의 지금 통계로 메뉴 menuCount 개 주문의 입력 13개를 만들고, 조리 중 주문 수만 0~20건으로 바꿔 예측
 //   예측은 새 주문과 같은 경로(ml-python → 실패하면 가게 통계), 판정도 같은 규칙(CookingPolicy)
 //   주문·예측 기록을 만들지 않음 (ml-python 예측도 읽기만 함) → 시연 중 여러 번 눌러도 데이터가 안 바뀜
 @Service
 @RequiredArgsConstructor
 public class CookingSimulationService {
 
-    static final int MAX_COOKING = 15;
+    static final int MAX_COOKING = 20;   // 학습 범위(8건) 밖 보정까지 보이게, 60분 초과(점주 확인)는 18건쯤부터
     private static final Long SIMULATION_ORDER_ID = 1L;   // ml-python 요청 형식(양수)만 맞춤. 저장하지 않음
 
     private final StoreRepository storeRepository;
@@ -59,7 +59,7 @@ public class CookingSimulationService {
         long start = System.nanoTime();
         List<Point> points = new ArrayList<>();
         String modelVersion = null;
-        boolean mlAlive = true;   // 한 번 실패하면 나머지는 통계로 (ml-python 이 꺼졌을 때 16번 기다리지 않게)
+        boolean mlAlive = true;   // 한 번 실패하면 나머지는 통계로 (ml-python 이 꺼졌을 때 21번 기다리지 않게)
         for (int cooking = 0; cooking <= MAX_COOKING; cooking++) {
             Map<String, Object> features = new LinkedHashMap<>(base.features());
             features.put("cooking_order_count", cooking);
@@ -72,8 +72,10 @@ public class CookingSimulationService {
             double p75;
             CookingPredictionSource from;
             if (ml.isPresent()) {
-                p50 = ml.get().p50();
-                p75 = Math.max(p50, ml.get().p75());
+                double[] v = CookingPredictionService.beyondTraining(cooking, ml.get().p50(),
+                        Math.max(ml.get().p50(), ml.get().p75()));
+                p50 = v[0];
+                p75 = v[1];
                 modelVersion = ml.get().modelVersion();
                 from = CookingPredictionSource.MODEL;
             } else {
