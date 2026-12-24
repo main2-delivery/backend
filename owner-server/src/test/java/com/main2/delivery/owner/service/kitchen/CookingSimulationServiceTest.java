@@ -63,7 +63,7 @@ class CookingSimulationServiceTest {
     }
 
     @Test
-    @DisplayName("바쁨 모드: 조리 중 0~20건 21개, P75 60분 초과 또는 10건 이상이면 자동 거절(RESTRICTED)")
+    @DisplayName("바쁨 모드: 조리 중 0~20건 21개, 추천은 P50, 60분 초과 또는 10건 이상이면 자동 거절(RESTRICTED)")
     void busy() {
         store();
         given(simulationSpeed.speed()).willReturn(1.0);
@@ -73,8 +73,8 @@ class CookingSimulationServiceTest {
 
         assertThat(r.points()).hasSize(21);
         assertThat(r.modelVersion()).isEqualTo("original");
-        assertThat(r.points().get(0)).isEqualTo(new Point(0, 15.0, 20.0, 20, "AUTO_ELIGIBLE", "MODEL"));
-        // P75 = 20 + 4c ≤ 60 → c ≤ 10, 그런데 10건부터는 조리 중 기준으로 거절
+        assertThat(r.points().get(0)).isEqualTo(new Point(0, 15.0, 20.0, 15, "AUTO_ELIGIBLE", "MODEL"));
+        // P50 = 15 + 4c (+8건 넘으면 3.5씩) ≤ 60 → 9건까지 자동 접수, 10건부터는 조리 중 기준으로 거절
         assertThat(r.points().get(9).decision()).isEqualTo("AUTO_ELIGIBLE");
         assertThat(r.points().get(10).decision()).isEqualTo("RESTRICTED");
         assertThat(r.points().get(20).decision()).isEqualTo("RESTRICTED");

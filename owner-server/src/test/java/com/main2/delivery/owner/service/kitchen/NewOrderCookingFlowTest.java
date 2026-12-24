@@ -38,12 +38,13 @@ class NewOrderCookingFlowTest {
 
     @Mock CookingPredictionService predictionService;
     @Mock CookingRecordWriter recordWriter;
+    @Mock CookingFeatureCalculator featureCalculator;
     @Mock OwnerOrderService ownerOrderService;
     @Mock OrderSseService orderSseService;
     @Mock TaskScheduler taskScheduler;
 
     private NewOrderCookingFlow flow() {
-        return new NewOrderCookingFlow(predictionService, recordWriter, ownerOrderService, orderSseService, taskScheduler,
+        return new NewOrderCookingFlow(predictionService, recordWriter, featureCalculator, ownerOrderService, orderSseService, taskScheduler,
                 new AutoAction(Duration.ofSeconds(5), Duration.ofSeconds(10)));
     }
 
@@ -102,6 +103,37 @@ class NewOrderCookingFlowTest {
         assertThat(at).isBetween(before.plusSeconds(10), Instant.now().plusSeconds(10));
         verify(ownerOrderService).autoReject(10L);
         verify(ownerOrderService, never()).autoAccept(any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("바쁨 모드: 접수 대기 5초 사이 조리 중이 10건 차면 접수 대신 자동 거절")
+    void busyFullBeforeAccept() {
+        CookingPredictionEntity p = given(CookingRequestMode.BUSY, CookingDecision.AUTO_ELIGIBLE);
+        org.mockito.BDDMockito.given(recordWriter.prediction(10L)).willReturn(Optional.of(p));
+        org.mockito.BDDMockito.given(recordWriter.mode(20L)).willReturn(KitchenMode.BUSY);
+        org.mockito.BDDMockito.given(featureCalculator.cookingNow(20L, 10L)).willReturn(10);
+
+        flow().handle(10L, 20L);
+        runScheduled();
+
+        verify(ownerOrderService).autoReject(10L);
+        verify(ownerOrderService, never()).autoAccept(any(), anyInt());
+    }
+
+    @Test
+    @DisplayName("자동 접수 모드: 접수 대기 5초 사이 조리 중이 10건 차면 자동 접수하지 않고 점주에게 넘김")
+    void autoFullBeforeAccept() {
+        CookingPredictionEntity p = given(CookingRequestMode.AUTO, CookingDecision.AUTO_ELIGIBLE);
+        org.mockito.BDDMockito.given(recordWriter.prediction(10L)).willReturn(Optional.of(p));
+        org.mockito.BDDMockito.given(recordWriter.mode(20L)).willReturn(KitchenMode.AUTO);
+        org.mockito.BDDMockito.given(featureCalculator.cookingNow(20L, 10L)).willReturn(12);
+
+        flow().handle(10L, 20L);
+        runScheduled();
+
+        verify(recordWriter).holdAuto(eq(10L), any());
+        verify(ownerOrderService, never()).autoAccept(any(), anyInt());
+        verify(ownerOrderService, never()).autoReject(any());
     }
 
     @Test

@@ -54,7 +54,7 @@ public class CookingPredictionService {
     private CookingPredictionEntity predictAndSave(CookingInput input, CookingRequestMode mode) {
         CookingFeatures f = input.features();
         String source = simulationSpeed.speed() > 1 ? "demo" : "real";   // 배속 시연 주문은 실제 주문과 보정 이력을 섞지 않음
-        String mlMode = mode == CookingRequestMode.BUSY ? "busy" : "normal";   // 자동 접수 모드도 P50 기준이라 normal
+        String mlMode = mode == CookingRequestMode.BUSY ? "busy" : "normal";   // ml-python 보정 이력 구분용. 판정은 세 모드 모두 P50
         LocalDateTime now = LocalDateTime.now();
 
         Optional<CookingMlClient.Prediction> ml = mlClient.predict(input.orderId(), input.storeId(), mlMode, source, f.features())
@@ -63,7 +63,7 @@ public class CookingPredictionService {
             // 판정·추천 분은 모드 3개 규칙에 맞게 서버가 다시 정함 (ml-python 은 normal/busy 두 가지만 앎)
             CookingMlClient.Prediction p = ml.get();
             double[] v = beyondTraining(f.cookingOrderCount(), p.p50(), Math.max(p.p50(), p.p75()));
-            CookingPolicy.Result result = CookingPolicy.decide(mode, f.cookingOrderCount(), v[0], v[1]);
+            CookingPolicy.Result result = CookingPolicy.decide(mode, f.cookingOrderCount(), v[0]);
             return recordWriter.savePrediction(input.orderId(), input.storeId(), mode, CookingPredictionSource.MODEL,
                     p.modelVersion(), round2(v[0]), round2(v[1]), result.displayMinutes(), result.decision(), f.features(), now);
         }
@@ -74,7 +74,7 @@ public class CookingPredictionService {
         double[] stats = statsEstimate(f, cooking);
         double p50 = stats[0];
         double p75 = stats[1];
-        CookingPolicy.Result result = CookingPolicy.decide(mode, cooking, p50, p75);
+        CookingPolicy.Result result = CookingPolicy.decide(mode, cooking, p50);
         return recordWriter.savePrediction(input.orderId(), input.storeId(), mode, CookingPredictionSource.STATS,
                 null, round2(p50), round2(p75), result.displayMinutes(), result.decision(), f.features(), now);
     }
