@@ -18,10 +18,12 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.core.entity.CookingDataSource;
 import com.main2.delivery.core.entity.CookingModelEntity;
+import com.main2.delivery.owner.dto.kitchen.CookingDemoRetrainRequestDto;
 import com.main2.delivery.owner.dto.kitchen.CookingModelDto;
 import com.main2.delivery.owner.dto.kitchen.CookingModelStatusResponseDto;
 import com.main2.delivery.owner.dto.kitchen.CookingRetrainRequestDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
+import com.main2.delivery.owner.service.kitchen.CookingDemoRetrainService;
 import com.main2.delivery.owner.service.kitchen.CookingRetrainService;
 
 // 관리자 조리 시간 모델 화면 응답 (DUDU-116, V30)
@@ -31,6 +33,7 @@ class AdminCookingModelControllerTest {
     private static final LocalDateTime T = LocalDateTime.of(2026, 12, 23, 3, 0);
 
     @Mock CookingRetrainService service;
+    @Mock CookingDemoRetrainService demoService;
     @InjectMocks AdminCookingModelController controller;
 
     private static CookingModelEntity model() {
@@ -69,5 +72,16 @@ class AdminCookingModelControllerTest {
                     .isInstanceOf(BusinessException.class)
                     .extracting("errorCode").isEqualTo(OwnerErrorCode.COOKING_INVALID_SOURCE);
         }
+    }
+
+    @Test
+    @DisplayName("시연 데이터로 재학습: 가게 차이 그대로 넘김, 빠지면 400")
+    void retrainDemo() {
+        given(demoService.retrain(6)).willReturn(model());
+
+        assertThat(controller.retrainDemo(new CookingDemoRetrainRequestDto(6.0)).data().status()).isEqualTo("ACTIVE");
+        assertThatThrownBy(() -> controller.retrainDemo(new CookingDemoRetrainRequestDto(null)))
+                .isInstanceOf(BusinessException.class)
+                .extracting("errorCode").isEqualTo(OwnerErrorCode.COOKING_DEMO_INVALID_SHIFT);
     }
 }
