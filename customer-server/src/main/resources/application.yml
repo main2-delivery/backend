@@ -88,6 +88,9 @@ management:
       percentiles-histogram:
         http.server.requests: true   # 응답 시간 p95·p99 계산용
 ddip:
+  coupon:
+    demo-rush:
+      enabled: ${DEMO_RUSH_ENABLED:false}   # 시연용 "1,000명 동시 접속" API. 시연 날만 true, 끝나면 false
   loadtest:
     enabled: ${LOADTEST_ENABLED:false}   # 부하 테스트용 API(/internal/loadtest) 켜기. 로컬 측정 때만 true, 배포는 절대 X
   log:
