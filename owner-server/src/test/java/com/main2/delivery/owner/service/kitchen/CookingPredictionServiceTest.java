@@ -80,6 +80,28 @@ class CookingPredictionServiceTest {
     }
 
     @Test
+    @DisplayName("조리 중이 학습 범위(8건)를 넘으면 넘는 1건마다 P50 +3.5분, P75 +4분: 12건 → 25.6+14 = 39.6 → 40분")
+    void beyondTraining() {
+        pending(12, 15, 18);
+        given(recordWriter.mode(20L)).willReturn(KitchenMode.AUTO);
+        given(simulationSpeed.speed()).willReturn(1.0);
+        given(mlClient.predict(10L, 20L, "normal", "real", FEATURES))
+                .willReturn(Optional.of(new CookingMlClient.Prediction("original", 25.6, 31.3, 25, "manual")));
+
+        service.predict(10L);
+
+        verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(CookingRequestMode.AUTO), eq(CookingPredictionSource.MODEL),
+                eq("original"), eq(39.6), eq(47.3), eq(40), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
+    }
+
+    @Test
+    @DisplayName("조리 중 8건 이하는 모델 값 그대로")
+    void withinTraining() {
+        double[] v = CookingPredictionService.beyondTraining(8, 25.6, 31.3);
+        org.assertj.core.api.Assertions.assertThat(v).containsExactly(25.6, 31.3);
+    }
+
+    @Test
     @DisplayName("통계 대체도 밀린 주문을 반영: 조리 중 4건이면 P50 +14분, P75 +16분 → 바쁨 모드 P75 38 → 40분")
     void statsBacklog() {
         pending(4, 17.5, 22);
