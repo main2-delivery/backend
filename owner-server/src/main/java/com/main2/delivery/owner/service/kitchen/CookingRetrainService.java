@@ -95,6 +95,18 @@ public class CookingRetrainService {
         }
     }
 
+    // 관리자 [시연 데이터로 재학습] (CookingDemoRetrainService): 만든 표본으로 같은 학습·검증·기록. 다른 재학습과 동시에 안 돎
+    public CookingModelEntity retrainWith(CookingDataSource source, List<Map<String, Object>> rows, LocalDateTime until) {
+        if (!running.tryLock()) {
+            throw new BusinessException(OwnerErrorCode.COOKING_RETRAIN_RUNNING);
+        }
+        try {
+            return train(source, rows, until);
+        } finally {
+            running.unlock();
+        }
+    }
+
     private CookingModelEntity run(CookingDataSource source, int minimum) {
         double[] speed = speedRange(source);
         List<Sample> samples = sampleRepository.samples(after(source), speed[0], speed[1], MAX_SAMPLES);
@@ -108,13 +120,17 @@ public class CookingRetrainService {
             row.put("actual_minutes", s.getMinutes().doubleValue());
             rows.add(row);
         }
+        return train(source, rows, time(samples.get(samples.size() - 1).getCookedAt()));
+    }
+
+    // rows: 오래된 순 {features, actual_minutes}. until: 쓴 표본의 마지막 완료 시각 (다음 표본은 이 뒤부터)
+    private CookingModelEntity train(CookingDataSource source, List<Map<String, Object>> rows, LocalDateTime until) {
         // 시간순으로 나눔: 학습이 검증보다 앞선 주문만 보게 (미래 정보 X)
         int gate = Math.max(5, (int) Math.round(rows.size() * GATE_RATIO));
         List<Map<String, Object>> train = rows.subList(0, rows.size() - gate);
         List<Map<String, Object>> check = rows.subList(rows.size() - gate, rows.size());
 
         CookingRetrainClient.Result r = retrainClient.retrain(source.code(), train, check);
-        LocalDateTime until = time(samples.get(samples.size() - 1).getCookedAt());
         CookingModelEntity saved = modelWriter.record(CookingModelEntity.of(r.version(), source, r.baseVersion(), r.promoted(),
                 train.size(), check.size(), until, scores(r.oldScores()), scores(r.newScores()), r.seconds(), LocalDateTime.now()));
         log.info("조리 모델 재학습 source={} {} → {} {} MAE {} → {}", source, r.baseVersion(), r.version(),
