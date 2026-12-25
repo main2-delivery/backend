@@ -64,8 +64,8 @@ public class DemoRushService {
     private final ExecutorService workers = Executors.newFixedThreadPool(32);   // 동시에 Redis로 가는 요청 수
 
     public DemoRushStatus start() {
-        // 한 번에 하나만 (60초 뒤 키가 저절로 사라짐. 5만 명 처리에 10~20초)
-        if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(RUNNING_KEY, "1", Duration.ofSeconds(60)))) {
+        // 한 번에 하나만 (90초 뒤 키가 저절로 사라짐. 3만 명을 초당 600명이면 약 50초)
+        if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(RUNNING_KEY, "1", Duration.ofSeconds(90)))) {
             throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "이미 시연이 진행 중이에요. 잠시 후 다시 눌러 주세요.");
         }
 

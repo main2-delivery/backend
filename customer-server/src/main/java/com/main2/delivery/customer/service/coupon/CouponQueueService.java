@@ -3,6 +3,7 @@ package com.main2.delivery.customer.service.coupon;
 import java.time.LocalDateTime;
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -19,7 +20,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 // 선착순 쿠폰 대기열 (COUPON_QUEUE_ENABLED=true 일 때만)
-// 줄 서기 → 0.2초마다 줄 맨 앞 최대 400명을 꺼내 기존 발급(Redis Lua → DB)으로 처리 → 결과를 Redis에 저장
+// 줄 서기 → 0.2초마다 줄 맨 앞 batch-size 명을 꺼내 기존 발급(Redis Lua → DB)으로 처리 → 결과를 Redis에 저장
 // 앱은 내 순서(ZRANK)와 결과를 계속 조회해서 "나의 대기 순서"를 실제 값으로 보여 줌
 @Slf4j
 @Service
@@ -28,7 +29,10 @@ import lombok.extern.slf4j.Slf4j;
 public class CouponQueueService {
 
     public static final String ISSUED = "ISSUED";
-    private static final int BATCH = 400;   // 0.2초마다 줄 맨 앞 최대 400명 (초당 2,000명 → 3만 명 시연 약 15초, 6,000번째는 약 3초 대기)
+    // 0.2초마다 줄 맨 앞에서 꺼내는 인원 (기본 120명 = 초당 600명 → 시연 6,000번째는 약 10초 대기)
+    // yml ddip.coupon.queue.batch-size(COUPON_QUEUE_BATCH)로 코드 수정 없이 조절
+    @Value("${ddip.coupon.queue.batch-size:120}")
+    private int batchSize;
 
     private final CouponQueueRedisRepository queue;
     private final CouponEventCache couponEventCache;
@@ -63,7 +67,7 @@ public class CouponQueueService {
     @Scheduled(fixedDelay = 200)
     public void drain() {
         for (Long eventId : queue.activeEvents()) {
-            List<Long> users = queue.pop(eventId, BATCH);
+            List<Long> users = queue.pop(eventId, batchSize);
             if (users.isEmpty()) {
                 continue;
             }
