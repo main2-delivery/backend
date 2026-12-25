@@ -91,6 +91,8 @@ ddip:
   coupon:
     demo-rush:
       enabled: ${DEMO_RUSH_ENABLED:false}   # 시연용 "1,000명 동시 접속" API. 시연 날만 true, 끝나면 false
+    queue:
+      enabled: ${COUPON_QUEUE_ENABLED:false}   # 선착순 쿠폰 대기열 (Redis 줄 + 0.2초마다 50명씩 처리). 끄면 바로 발급
   loadtest:
     enabled: ${LOADTEST_ENABLED:false}   # 부하 테스트용 API(/internal/loadtest) 켜기. 로컬 측정 때만 true, 배포는 절대 X
   log:
