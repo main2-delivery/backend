@@ -27,9 +27,10 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-// 시연용 "5만 명 동시 접속" 재현 (DEMO_RUSH_ENABLED=true 일 때만 생김, 기본 꺼짐)
-// - 시연 전용 쿠폰 이벤트(100장)를 새로 만들고, 가상 사용자 49,999명(음수 ID)을 보냄
-//   30%는 시작하자마자(진짜 사용자보다 먼저) 줄에 서고, 나머지 70%는 2초 동안 뒤로 들어옴
+// 시연용 "3만 명 동시 접속" 재현 (DEMO_RUSH_ENABLED=true 일 때만 생김, 기본 꺼짐)
+// - 시연 전용 쿠폰 이벤트(1만 장)를 새로 만들고, 가상 사용자 29,999명(음수 ID)을 보냄
+//   6,000명은 시작하자마자(진짜 사용자보다 먼저) 줄에 서고 → 나는 약 6,000번째 → 1만 장 안이라 받음
+//   나머지는 2초 동안 내 뒤로 들어옴 → 1만 명째부터는 마감 안내
 // - 대기열(COUPON_QUEUE_ENABLED)이 켜져 있으면 같은 줄에 서고 CouponQueueService 가 처리·집계
 // - 가상 사용자도 진짜 쿠폰 받기와 같은 Redis Lua(tryIssue)로 판정 → 재고 차감·마감이 진짜로 일어남
 // - 가상 사용자는 회원이 아니라 Redis에서만 판정하고 DB에는 저장하지 않음. 진짜 사용자는 평소 /issue 그대로
@@ -41,10 +42,11 @@ import lombok.extern.slf4j.Slf4j;
 @ConditionalOnProperty(name = "ddip.coupon.demo-rush.enabled", havingValue = "true")
 public class DemoRushService {
 
-    public static final int VIRTUAL_USERS = 49_999;       // + 진짜 사용자 1명 = 5만 명
-    private static final int STOCK = 100;                 // 선착순 100장
-    private static final double EARLY_RATIO = 0.3;        // 30%는 나보다 먼저 줄에 서 있음 (시작하자마자)
-    private static final long ARRIVAL_MILLIS = 2_000;     // 나머지 70%는 2초 동안 내 뒤로 들어옴
+    public static final int VIRTUAL_USERS = 29_999;       // + 진짜 사용자 1명 = 3만 명
+    private static final int STOCK = 10_000;              // 선착순 1만 장
+    private static final int EARLY_USERS = 6_000;         // 나보다 먼저 줄에 서 있는 인원 (시작하자마자) → 나는 약 6,000번째
+    private static final long REST_DELAY_MILLIS = 1_000;  // 나머지는 1초 뒤부터 (내가 줄 설 틈. 앱이 시작 → 화면 열기 → 줄 서기까지 0.5초쯤)
+    private static final long ARRIVAL_MILLIS = 2_000;     // 2초 동안 내 뒤로 들어옴
     private static final long TICK_MILLIS = 50;           // 50ms마다 한 묶음씩
     private static final String RUNNING_KEY = "demo:rush:running";
     private static final Duration STATUS_TTL = Duration.ofHours(1);
@@ -101,16 +103,16 @@ public class DemoRushService {
                 num(h, "issued"), num(h, "soldOut"), stockRepository.remaining(eventId), processed >= total);
     }
 
-    // 30%는 바로(진짜 사용자가 줄 서기 전) 도착, 나머지 70%는 2초 동안 50ms마다 나눠서 도착
+    // 6,000명은 바로(진짜 사용자가 줄 서기 전) 도착, 나머지는 1초 뒤부터 2초 동안 50ms마다 나눠서 도착
     private void scheduleArrivals(Long eventId) {
-        int early = (int) (VIRTUAL_USERS * EARLY_RATIO);
+        int early = Math.min(EARLY_USERS, VIRTUAL_USERS);
         arrive(eventId, 0, early);
         int rest = VIRTUAL_USERS - early;
         long ticks = ARRIVAL_MILLIS / TICK_MILLIS;
         for (long t = 0; t < ticks; t++) {
             int from = early + (int) (rest * t / ticks);
             int to = early + (int) (rest * (t + 1) / ticks);
-            arrivals.schedule(() -> arrive(eventId, from, to), (t + 1) * TICK_MILLIS, TimeUnit.MILLISECONDS);
+            arrivals.schedule(() -> arrive(eventId, from, to), REST_DELAY_MILLIS + t * TICK_MILLIS, TimeUnit.MILLISECONDS);
         }
     }
 
