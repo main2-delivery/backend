@@ -19,7 +19,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 // 선착순 쿠폰 대기열 (COUPON_QUEUE_ENABLED=true 일 때만)
-// 줄 서기 → 0.2초마다 줄 맨 앞 50명(초당 250명)을 꺼내 기존 발급(Redis Lua → DB)으로 처리 → 결과를 Redis에 저장
+// 줄 서기 → 0.2초마다 줄 맨 앞 최대 1,000명을 꺼내 기존 발급(Redis Lua → DB)으로 처리 → 결과를 Redis에 저장
 // 앱은 내 순서(ZRANK)와 결과를 계속 조회해서 "나의 대기 순서"를 실제 값으로 보여 줌
 @Slf4j
 @Service
@@ -28,7 +28,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CouponQueueService {
 
     public static final String ISSUED = "ISSUED";
-    private static final int BATCH = 50;   // 한 번에 꺼내는 인원 (0.2초마다 → 초당 250명)
+    private static final int BATCH = 1000;   // 0.2초마다 줄 맨 앞 최대 1,000명 (5만 명 시연도 10~20초 안에)
 
     private final CouponQueueRedisRepository queue;
     private final CouponEventCache couponEventCache;
@@ -59,18 +59,32 @@ public class CouponQueueService {
         return CouponQueueStatus.waiting(eventId, rank == null ? 0 : rank + 1, waiting);   // null = 꺼내져서 처리 중
     }
 
-    // 0.2초마다 줄 맨 앞 50명 처리 (끝나고 0.2초 뒤 다음 → 처리가 밀려도 겹치지 않음)
+    // 0.2초마다 줄 맨 앞부터 처리 (끝나고 0.2초 뒤 다음 → 처리가 밀려도 겹치지 않음)
     @Scheduled(fixedDelay = 200)
     public void drain() {
         for (Long eventId : queue.activeEvents()) {
             List<Long> users = queue.pop(eventId, BATCH);
-            for (Long userId : users) {
-                if (userId < 0) {
-                    issueVirtual(eventId, userId);           // 시연 러시 가상 사용자 (Redis에서만 판정)
-                } else {
+            if (users.isEmpty()) {
+                continue;
+            }
+            Integer left = stockRepository.remaining(eventId);
+            boolean soldOut = left != null && left <= 0;   // 이미 다 나갔으면 가상 사용자는 Lua 없이 바로 마감으로 셈
+            long virtualIssued = 0;
+            long virtualSoldOut = 0;
+            for (Long userId : users) {                    // 줄 순서 그대로
+                if (userId >= 0) {
                     queue.saveResult(eventId, userId, issueReal(eventId, userId));
+                    continue;
+                }
+                // 시연 러시 가상 사용자 (회원이 아니라 Redis에서만 판정)
+                if (!soldOut && stockRepository.tryIssue(eventId, userId) == CouponStockRedisRepository.SUCCESS) {
+                    virtualIssued++;
+                } else {
+                    virtualSoldOut++;
+                    soldOut = true;                        // 재고는 줄기만 하므로 한 번 마감이면 계속 마감
                 }
             }
+            recordDemo(eventId, virtualIssued, virtualSoldOut);
         }
     }
 
@@ -87,13 +101,16 @@ public class CouponQueueService {
         }
     }
 
-    // 가상 사용자: 같은 Lua로 판정하고, 시연 러시 집계(demo:rush:{eventId})가 있으면 숫자만 올림
-    private void issueVirtual(Long eventId, Long userId) {
-        long r = stockRepository.tryIssue(eventId, userId);
+    // 시연 러시 집계(demo:rush:{eventId})가 있으면 가상 사용자 숫자만 올림
+    private void recordDemo(Long eventId, long issued, long soldOut) {
+        if (issued + soldOut == 0) {
+            return;
+        }
         String key = "demo:rush:" + eventId;
         if (Boolean.TRUE.equals(redis.hasKey(key))) {
-            redis.opsForHash().increment(key, r == CouponStockRedisRepository.SUCCESS ? "issued" : "soldOut", 1);
-            redis.opsForHash().increment(key, "processed", 1);
+            redis.opsForHash().increment(key, "issued", issued);
+            redis.opsForHash().increment(key, "soldOut", soldOut);
+            redis.opsForHash().increment(key, "processed", issued + soldOut);
         }
     }
 
