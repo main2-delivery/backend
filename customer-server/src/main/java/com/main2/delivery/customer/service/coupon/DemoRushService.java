@@ -8,6 +8,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -17,6 +18,7 @@ import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.customer.dto.coupon.CouponEventCreateRequest;
 import com.main2.delivery.customer.dto.coupon.DemoRushStatus;
 import com.main2.delivery.customer.exception.CouponErrorCode;
+import com.main2.delivery.customer.repository.coupon.CouponQueueRedisRepository;
 import com.main2.delivery.customer.repository.coupon.CouponStockRedisRepository;
 
 import jakarta.annotation.PreDestroy;
@@ -46,6 +48,11 @@ public class DemoRushService {
     private final CouponEventService couponEventService;
     private final CouponStockRedisRepository stockRepository;
     private final StringRedisTemplate redis;
+    private final CouponQueueRedisRepository queueRepository;
+
+    // 대기열이 켜져 있으면 가상 사용자도 같은 줄에 섬 (처리·집계는 CouponQueueService)
+    @Value("${ddip.coupon.queue.enabled:false}")
+    private boolean queueEnabled;
 
     private final ScheduledExecutorService arrivals = Executors.newSingleThreadScheduledExecutor();
     private final ExecutorService workers = Executors.newFixedThreadPool(32);   // 동시에 Redis로 가는 요청 수
@@ -100,7 +107,11 @@ public class DemoRushService {
                 redis.opsForHash().increment(statusKey(eventId), "arrived", to - from);
                 for (int i = from; i < to; i++) {
                     long userId = -(i + 1L);   // 음수: 진짜 회원 ID와 절대 안 겹침
-                    workers.submit(() -> issueVirtual(eventId, userId));
+                    if (queueEnabled) {
+                        queueRepository.enter(eventId, userId);
+                    } else {
+                        workers.submit(() -> issueVirtual(eventId, userId));
+                    }
                 }
             }, START_DELAY_MILLIS + t * TICK_MILLIS, TimeUnit.MILLISECONDS);
         }
