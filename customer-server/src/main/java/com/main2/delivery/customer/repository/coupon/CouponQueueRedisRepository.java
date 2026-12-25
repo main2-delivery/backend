@@ -3,6 +3,7 @@ package com.main2.delivery.customer.repository.coupon;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 
@@ -30,6 +31,21 @@ public class CouponQueueRedisRepository {
     public void enter(Long eventId, Long userId) {
         Long seq = redis.opsForValue().increment(seqKey(eventId));
         redis.opsForZSet().addIfAbsent(queueKey(eventId), userId.toString(), seq == null ? 0 : seq);
+        redis.opsForSet().add(ACTIVE, eventId.toString());
+    }
+
+    // 여러 명 한 번에 줄 세우기 (시연 러시 가상 사용자). 순번 범위를 한 번에 받아 ZADD 한 번으로
+    public void enterAll(Long eventId, List<Long> userIds) {
+        if (userIds.isEmpty()) {
+            return;
+        }
+        Long last = redis.opsForValue().increment(seqKey(eventId), userIds.size());
+        long seq = (last == null ? userIds.size() : last) - userIds.size();
+        Set<ZSetOperations.TypedTuple<String>> tuples = new LinkedHashSet<>();
+        for (Long id : userIds) {
+            tuples.add(ZSetOperations.TypedTuple.of(id.toString(), (double) ++seq));
+        }
+        redis.opsForZSet().add(queueKey(eventId), tuples);
         redis.opsForSet().add(ACTIVE, eventId.toString());
     }
 

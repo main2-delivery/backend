@@ -2,6 +2,8 @@ package com.main2.delivery.customer.service.coupon;
 
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -25,8 +27,10 @@ import jakarta.annotation.PreDestroy;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-// 시연용 "1,000명 동시 접속" 재현 (DEMO_RUSH_ENABLED=true 일 때만 생김, 기본 꺼짐)
-// - 시연 전용 쿠폰 이벤트(100장)를 새로 만들고, 가상 사용자 999명(음수 ID)을 3초 동안 나눠서 보냄
+// 시연용 "5만 명 동시 접속" 재현 (DEMO_RUSH_ENABLED=true 일 때만 생김, 기본 꺼짐)
+// - 시연 전용 쿠폰 이벤트(100장)를 새로 만들고, 가상 사용자 49,999명(음수 ID)을 보냄
+//   30%는 시작하자마자(진짜 사용자보다 먼저) 줄에 서고, 나머지 70%는 2초 동안 뒤로 들어옴
+// - 대기열(COUPON_QUEUE_ENABLED)이 켜져 있으면 같은 줄에 서고 CouponQueueService 가 처리·집계
 // - 가상 사용자도 진짜 쿠폰 받기와 같은 Redis Lua(tryIssue)로 판정 → 재고 차감·마감이 진짜로 일어남
 // - 가상 사용자는 회원이 아니라 Redis에서만 판정하고 DB에는 저장하지 않음. 진짜 사용자는 평소 /issue 그대로
 // - 테스트 헤더(X-Test-User-Id)를 쓰지 않아서 남의 계정으로 요청할 수 없음
@@ -37,11 +41,11 @@ import lombok.extern.slf4j.Slf4j;
 @ConditionalOnProperty(name = "ddip.coupon.demo-rush.enabled", havingValue = "true")
 public class DemoRushService {
 
-    public static final int VIRTUAL_USERS = 999;          // + 진짜 사용자 1명 = 1,000명
+    public static final int VIRTUAL_USERS = 49_999;       // + 진짜 사용자 1명 = 5만 명
     private static final int STOCK = 100;                 // 선착순 100장
-    private static final long ARRIVAL_MILLIS = 3_000;     // 999명이 3초에 걸쳐 도착 (실제 처리는 훨씬 빠름)
-    private static final long TICK_MILLIS = 30;           // 30ms마다 한 묶음씩 도착
-    private static final long START_DELAY_MILLIS = 300;   // 진짜 사용자가 줄 설 틈
+    private static final double EARLY_RATIO = 0.3;        // 30%는 나보다 먼저 줄에 서 있음 (시작하자마자)
+    private static final long ARRIVAL_MILLIS = 2_000;     // 나머지 70%는 2초 동안 내 뒤로 들어옴
+    private static final long TICK_MILLIS = 50;           // 50ms마다 한 묶음씩
     private static final String RUNNING_KEY = "demo:rush:running";
     private static final Duration STATUS_TTL = Duration.ofHours(1);
 
@@ -58,8 +62,8 @@ public class DemoRushService {
     private final ExecutorService workers = Executors.newFixedThreadPool(32);   // 동시에 Redis로 가는 요청 수
 
     public DemoRushStatus start() {
-        // 한 번에 하나만 (10초 뒤 키가 저절로 사라짐)
-        if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(RUNNING_KEY, "1", Duration.ofSeconds(10)))) {
+        // 한 번에 하나만 (60초 뒤 키가 저절로 사라짐. 5만 명 처리에 10~20초)
+        if (!Boolean.TRUE.equals(redis.opsForValue().setIfAbsent(RUNNING_KEY, "1", Duration.ofSeconds(60)))) {
             throw new BusinessException(CommonErrorCode.COMMON_INVALID_INPUT, "이미 시연이 진행 중이에요. 잠시 후 다시 눌러 주세요.");
         }
 
@@ -97,23 +101,33 @@ public class DemoRushService {
                 num(h, "issued"), num(h, "soldOut"), stockRepository.remaining(eventId), processed >= total);
     }
 
-    // 3초를 30ms씩 100번으로 나눠서, 매번 약 10명씩 도착시킴
+    // 30%는 바로(진짜 사용자가 줄 서기 전) 도착, 나머지 70%는 2초 동안 50ms마다 나눠서 도착
     private void scheduleArrivals(Long eventId) {
+        int early = (int) (VIRTUAL_USERS * EARLY_RATIO);
+        arrive(eventId, 0, early);
+        int rest = VIRTUAL_USERS - early;
         long ticks = ARRIVAL_MILLIS / TICK_MILLIS;
         for (long t = 0; t < ticks; t++) {
-            int from = (int) (VIRTUAL_USERS * t / ticks);
-            int to = (int) (VIRTUAL_USERS * (t + 1) / ticks);
-            arrivals.schedule(() -> {
-                redis.opsForHash().increment(statusKey(eventId), "arrived", to - from);
-                for (int i = from; i < to; i++) {
-                    long userId = -(i + 1L);   // 음수: 진짜 회원 ID와 절대 안 겹침
-                    if (queueEnabled) {
-                        queueRepository.enter(eventId, userId);
-                    } else {
-                        workers.submit(() -> issueVirtual(eventId, userId));
-                    }
-                }
-            }, START_DELAY_MILLIS + t * TICK_MILLIS, TimeUnit.MILLISECONDS);
+            int from = early + (int) (rest * t / ticks);
+            int to = early + (int) (rest * (t + 1) / ticks);
+            arrivals.schedule(() -> arrive(eventId, from, to), (t + 1) * TICK_MILLIS, TimeUnit.MILLISECONDS);
+        }
+    }
+
+    // 가상 사용자 from ~ to-1 도착 (ID는 음수 → 진짜 회원과 절대 안 겹침)
+    private void arrive(Long eventId, int from, int to) {
+        if (to <= from) {
+            return;
+        }
+        redis.opsForHash().increment(statusKey(eventId), "arrived", to - from);
+        List<Long> users = new ArrayList<>(to - from);
+        for (int i = from; i < to; i++) {
+            users.add(-(i + 1L));
+        }
+        if (queueEnabled) {
+            queueRepository.enterAll(eventId, users);   // 같은 줄에 한 번에 (처리·집계는 CouponQueueService)
+        } else {
+            users.forEach(userId -> workers.submit(() -> issueVirtual(eventId, userId)));
         }
     }
 
