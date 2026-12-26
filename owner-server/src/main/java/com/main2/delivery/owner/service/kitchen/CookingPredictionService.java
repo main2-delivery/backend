@@ -1,5 +1,6 @@
 package com.main2.delivery.owner.service.kitchen;
 
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.Optional;
 
@@ -9,8 +10,12 @@ import com.main2.delivery.common.simulation.SimulationSpeed;
 import com.main2.delivery.core.entity.CookingPredictionEntity;
 import com.main2.delivery.core.entity.CookingPredictionSource;
 import com.main2.delivery.core.entity.CookingRequestMode;
+import com.main2.delivery.core.entity.CookingDataSource;
+import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
+import com.main2.delivery.owner.repository.kitchen.CookingStoreModelRepository;
 import com.main2.delivery.owner.client.CookingMlClient;
+import com.main2.delivery.owner.client.StoreCookingModelClient;
 import com.main2.delivery.owner.service.kitchen.CookingFeatureCalculator.CookingFeatures;
 import com.main2.delivery.owner.service.kitchen.CookingFeatureCalculator.CookingInput;
 
@@ -34,6 +39,29 @@ public class CookingPredictionService {
     private final CookingMlClient mlClient;
     private final CookingRecordWriter recordWriter;
     private final SimulationSpeed simulationSpeed;
+    private final StoreCookingLearningService storeLearning;
+    private final CookingStoreModelRepository storeModels;
+
+    // 두 예측 호출(각 연결 0.5초 + 응답 2초)과 저장 시간을 고려한다. 새로고침해도 대기를 연장하지 않는다.
+    private static final long WAIT_MILLIS = 7000;
+
+    public long predictionWaitMillis(OrderEntity order) {
+        if (order.getStatus() != OrderStatus.PENDING || order.getUpdatedAt() == null) {
+            return 0;
+        }
+        long age = Duration.between(order.getUpdatedAt(), LocalDateTime.now()).toMillis();
+        if (age >= WAIT_MILLIS) {
+            return 0;
+        }
+        CookingDataSource source = simulationSpeed.speed() > 1 ? CookingDataSource.DEMO : CookingDataSource.REAL;
+        try {
+            return storeModels.active(order.getStore().getId(), source).isPresent()
+                    ? WAIT_MILLIS - Math.max(0, age) : 0;
+        } catch (RuntimeException e) {
+            log.warn("매장 모델 상태 조회 실패 orderId={} : {}", order.getId(), e.toString());
+            return 0;
+        }
+    }
 
     // 접수 대기(PENDING) 주문만 예측. 없는 주문·이미 처리된 주문·카테고리 없는 가게 → 빈 값
     public Optional<CookingPredictionEntity> predict(Long orderId) {
@@ -55,7 +83,16 @@ public class CookingPredictionService {
         CookingFeatures f = input.features();
         String source = simulationSpeed.speed() > 1 ? "demo" : "real";   // 배속 시연 주문은 실제 주문과 보정 이력을 섞지 않음
         String mlMode = mode == CookingRequestMode.BUSY ? "busy" : "normal";   // ml-python 보정 이력 구분용. 판정은 세 모드 모두 P50
+
         LocalDateTime now = LocalDateTime.now();
+        // 매장 모델은 보정까지 마친 P50을 사용한다. 공통 모델의 혼잡도 가산은 적용하지 않는다.
+        Optional<StoreCookingModelClient.Prediction> store = storeLearning.predict(input.storeId(), source, f.features());
+        if (store.isPresent()) {
+            StoreCookingModelClient.Prediction p = store.get();
+            CookingPolicy.Result result = CookingPolicy.learned(mode, f.cookingOrderCount(), p.p50());
+            return recordWriter.savePrediction(input.orderId(), input.storeId(), mode, CookingPredictionSource.MODEL,
+                    p.modelVersion(), p.p50(), Math.max(p.p50(), p.p75()), result.displayMinutes(), result.decision(), f.features(), now);
+        }
 
         Optional<CookingMlClient.Prediction> ml = mlClient.predict(input.orderId(), input.storeId(), mlMode, source, f.features())
                 .filter(p -> p.p50() != null && p.p75() != null);
