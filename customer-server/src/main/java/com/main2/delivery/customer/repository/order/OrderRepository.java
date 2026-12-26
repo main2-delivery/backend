@@ -38,6 +38,10 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long>{
     @EntityGraph (attributePaths = "store")
     List<OrderEntity> findTop5ByUserIdAndStatusInOrderByIdDesc(Long userId, Collection<OrderStatus> statuses);
 
+    // 내 주문 최신순 최대 20개 (AI 상담 에이전트의 주문 내역 조회. "3일치 주문 내역" 같은 질문용)
+    @EntityGraph (attributePaths = "store")
+    List<OrderEntity> findTop20ByUserIdAndStatusInOrderByIdDesc(Long userId, Collection<OrderStatus> statuses);
+
     // 결제대기 주문만 만료로 (다른 상태면 0건)
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("UPDATE OrderEntity o SET o.status = :expired WHERE o.id = :id AND o.status = :pending")

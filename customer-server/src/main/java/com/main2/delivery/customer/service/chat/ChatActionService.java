@@ -12,6 +12,8 @@ import com.main2.delivery.customer.dto.chat.ChatAction;
 import com.main2.delivery.customer.dto.me.NotificationSettingRequest;
 import com.main2.delivery.customer.dto.me.NotificationSettingResponse;
 import com.main2.delivery.customer.dto.order.OrderCancelRequest;
+import com.main2.delivery.customer.dto.order.OrderSummaryResponse;
+import com.main2.delivery.customer.repository.order.OrderItemRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.service.me.NotificationSettingService;
 import com.main2.delivery.customer.service.order.OrderService;
@@ -37,6 +39,7 @@ public class ChatActionService {
     private static final String CANCEL_REASON = "AI 상담에서 고객 요청";
 
     private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
     private final OrderService orderService;
     private final NotificationSettingService notificationSettingService;
 
@@ -47,7 +50,7 @@ public class ChatActionService {
         }
         try {
             if (ChatAction.CANCEL_ORDER.equals(action.type())) {
-                // 버튼 글자에 가게 이름·금액을 넣음 → 고객이 "어느 주문을 취소하는지" 눈으로 확인 (LLM 이 다른 주문을 골라도 드러남)
+                // 버튼 글자에 가게 이름·메뉴·금액을 넣음 → 고객이 "어느 주문을 취소하는지" 눈으로 확인 (LLM 이 다른 주문을 골라도 드러남)
                 return pendingOrder(userId, action.orderId())
                         .map(order -> new ChatAction(ChatAction.CANCEL_ORDER, cancelLabel(order), order.getId(), null, null, false))
                         .orElse(null);
@@ -70,12 +73,12 @@ public class ChatActionService {
         try {
             if (ChatAction.CANCEL_ORDER.equals(action.type())) {
                 if (!cancelable(userId, action.orderId())) {
-                    return "가게가 이미 주문을 접수해서 앱에서 취소할 수 없어요. 가게에 직접 문의해 주세요.";
+                    return "이 주문은 이미 조리 중이라 취소할 수 없습니다. 자세한 내용은 가게에 문의해 주세요.";
                 }
                 OrderCancelRequest req = new OrderCancelRequest();
                 req.setReason(CANCEL_REASON);
                 orderService.cancelOrder(userId, action.orderId(), req);   // 기존 취소 (환불·타임딜 수량 복구까지 그대로)
-                return "주문을 취소했어요. 결제하신 금액은 환불 절차가 진행돼요.";
+                return "주문이 취소되었습니다. 결제하신 금액은 환불될 예정입니다.";
             }
             if (ChatAction.UPDATE_NOTIFICATION.equals(action.type())) {
                 if (!changeable(userId, action.setting(), action.enabled())) {
@@ -105,9 +108,10 @@ public class ChatActionService {
                 .filter(order -> order.getStatus() == OrderStatus.PENDING);
     }
 
-    // "BBQ치킨 패밀리타운점 21,000원 주문 취소하기"
+    // "BBQ치킨 패밀리타운점 황금올리브 외 1개 21,000원 주문 취소하기" (앱은 확인 창에 이 글자를 보여 줌)
     private String cancelLabel(OrderEntity order) {
-        return order.getStore().getStoreName() + " " + String.format("%,d", order.getTotalPrice()) + "원 주문 취소하기";
+        String menu = OrderSummaryResponse.summary(orderItemRepository.findByOrderId(order.getId()));
+        return order.getStore().getStoreName() + " " + (menu.isEmpty() ? "" : menu + " ") + String.format("%,d", order.getTotalPrice()) + "원 주문 취소하기";
     }
 
     // 아는 설정 이름이고, 지금 값과 다르게 바꾸는 건지

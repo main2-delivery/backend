@@ -28,8 +28,8 @@ public class OrderSummaryResponse {
         this.orderedAt = order.getCreatedAt();
     }
 
-    // 첫 메뉴 이름 + 나머지 개수
-    private static String summary(List<OrderItemEntity> items){
+    // 첫 메뉴 이름 + 나머지 개수 (AI 상담도 같은 표시를 씀)
+    public static String summary(List<OrderItemEntity> items){
         if(items.isEmpty()){
             return "";
         }
