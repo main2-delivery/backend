@@ -2,17 +2,22 @@ package com.main2.delivery.customer.service.chat;
 
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 import org.springframework.stereotype.Service;
 
 import com.main2.delivery.core.entity.OrderEntity;
+import com.main2.delivery.core.entity.OrderItemEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.event.RobotLocation;
 import com.main2.delivery.customer.dto.chat.AgentOrder;
 import com.main2.delivery.customer.dto.coupon.MyCouponResponse;
 import com.main2.delivery.customer.dto.me.NotificationSettingResponse;
+import com.main2.delivery.customer.dto.order.OrderSummaryResponse;
 import com.main2.delivery.customer.dto.payment.PaymentDetailResponse;
+import com.main2.delivery.customer.repository.order.OrderItemRepository;
 import com.main2.delivery.customer.repository.order.OrderRepository;
 import com.main2.delivery.customer.repository.tracking.RobotLocationCache;
 import com.main2.delivery.customer.repository.tracking.TrackingRedisRepository;
@@ -35,17 +40,25 @@ public class ChatToolService {
             OrderStatus.DELIVERING, OrderStatus.DELIVERED, OrderStatus.REJECTED, OrderStatus.CANCELED);
 
     private final OrderRepository orderRepository;
+    private final OrderItemRepository orderItemRepository;
     private final TrackingRedisRepository trackingRedisRepository;
     private final RobotLocationCache robotLocationCache;
     private final PaymentQueryService paymentQueryService;
     private final CouponQueryService couponQueryService;
     private final NotificationSettingService notificationSettingService;
 
-    // 도구 my_orders: 최근 주문 5개 (끝난 주문도 포함 → "어제 주문 환불됐어요?" 같은 질문에 필요)
+    // 도구 my_orders: 최근 주문 20개 (끝난 주문도 포함 → "어제 주문 환불됐어요?" 같은 질문에 필요)
     public List<AgentOrder> recentOrders(Long userId) {
-        return orderRepository.findTop5ByUserIdAndStatusInOrderByIdDesc(userId, VISIBLE)
-                .stream()
-                .map(this::toAgentOrder)
+        List<OrderEntity> orders = orderRepository.findTop20ByUserIdAndStatusInOrderByIdDesc(userId, VISIBLE);
+        if (orders.isEmpty()) {
+            return List.of();
+        }
+        // 메뉴는 IN 쿼리 한 번으로 가져와서 주문별로 묶음 (주문 내역 화면과 같은 방식)
+        List<Long> orderIds = orders.stream().map(OrderEntity::getId).toList();
+        Map<Long, List<OrderItemEntity>> itemsByOrder = orderItemRepository.findByOrderIdIn(orderIds).stream()
+                .collect(Collectors.groupingBy(item -> item.getOrder().getId()));
+        return orders.stream()
+                .map(order -> toAgentOrder(order, itemsByOrder.getOrDefault(order.getId(), List.of())))
                 .toList();
     }
 
@@ -65,13 +78,15 @@ public class ChatToolService {
     }
 
     // 주문 하나 → 에이전트용 요약 (추적 화면과 같은 값 + 금액 + 취소 가능 여부)
-    private AgentOrder toAgentOrder(OrderEntity order) {
+    private AgentOrder toAgentOrder(OrderEntity order, List<OrderItemEntity> items) {
         RobotLocation robot = robotLocationCache.find(order.getId());
         Integer remainingMinutes = robot == null ? null
                 : (int) Math.ceil(robot.remainingSeconds() / 60.0);   // 초 → 분 (올림)
         return new AgentOrder(
                 order.getId(),
                 order.getStore().getStoreName(),
+                OrderSummaryResponse.summary(items),
+                items.stream().map(OrderItemEntity::getMenuName).toList(),
                 order.getStatus().name(),
                 order.getCreatedAt(),
                 trackingRedisRepository.findEstimatedReadyAt(order.getId()),
