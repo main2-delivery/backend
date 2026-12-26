@@ -11,11 +11,13 @@ import org.springframework.stereotype.Service;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.simulation.SimulationSpeed;
+import com.main2.delivery.core.entity.CookingDataSource;
 import com.main2.delivery.core.entity.CookingPredictionSource;
 import com.main2.delivery.core.entity.CookingRequestMode;
 import com.main2.delivery.core.entity.KitchenMode;
 import com.main2.delivery.core.entity.StoreEntity;
 import com.main2.delivery.owner.client.CookingMlClient;
+import com.main2.delivery.owner.client.StoreCookingModelClient;
 import com.main2.delivery.owner.dto.kitchen.CookingSimulationResponseDto;
 import com.main2.delivery.owner.dto.kitchen.CookingSimulationResponseDto.Point;
 import com.main2.delivery.owner.dto.kitchen.CookingSimulationResponseDto.StoreOption;
@@ -40,6 +42,7 @@ public class CookingSimulationService {
     private final CookingFeatureCalculator featureCalculator;
     private final CookingMlClient mlClient;
     private final SimulationSpeed simulationSpeed;
+    private final StoreCookingLearningService storeLearning;
 
     public List<StoreOption> stores() {
         return storeRepository.owned().stream()
@@ -48,21 +51,40 @@ public class CookingSimulationService {
     }
 
     public CookingSimulationResponseDto simulate(Long storeId, KitchenMode kitchenMode, int menuCount) {
+        return simulate(storeId, kitchenMode, menuCount, simulationSpeed.speed() > 1 ? "demo" : "real");
+    }
+
+    // source: "real"(실제 모델) / "demo"(시연 모델). 관리자가 지금 배속과 상관없이 골라 볼 수 있음
+    public CookingSimulationResponseDto simulate(Long storeId, KitchenMode kitchenMode, int menuCount, String source) {
         StoreEntity store = storeRepository.findById(storeId)
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.STORE_NOT_FOUND));
         CookingFeatures base = featureCalculator.simulate(store, menuCount, LocalDateTime.now())
                 .orElseThrow(() -> new BusinessException(OwnerErrorCode.COOKING_SIMULATION_NO_CATEGORY));
         CookingRequestMode mode = CookingRequestMode.of(kitchenMode);
-        String source = simulationSpeed.speed() > 1 ? "demo" : "real";
         String mlMode = mode == CookingRequestMode.BUSY ? "busy" : "normal";
 
+        // 계산 도중 모델이 교체되더라도 다음 상태 조회에서 버전 변경을 감지할 수 있게 한다.
+        var state = storeLearning.state(storeId, "demo".equals(source) ? CookingDataSource.DEMO : CookingDataSource.REAL);
         long start = System.nanoTime();
         List<Point> points = new ArrayList<>();
         String modelVersion = null;
         boolean mlAlive = true;   // 한 번 실패하면 나머지는 통계로 (ml-python 이 꺼졌을 때 21번 기다리지 않게)
+        boolean storeAlive = true;   // 매장 모델도 한 번 실패하면 나머지는 공통 모델로
         for (int cooking = 0; cooking <= MAX_COOKING; cooking++) {
             Map<String, Object> features = new LinkedHashMap<>(base.features());
             features.put("cooking_order_count", cooking);
+            // 실제 주문과 동일하게 매장 모델의 최종 P50을 그대로 사용한다.
+            Optional<StoreCookingModelClient.Prediction> learned = storeAlive
+                    ? storeLearning.predict(storeId, source, features) : Optional.empty();
+            storeAlive = learned.isPresent();
+            if (learned.isPresent()) {
+                StoreCookingModelClient.Prediction p = learned.get();
+                CookingPolicy.Result result = CookingPolicy.learned(mode, cooking, p.p50());
+                modelVersion = p.modelVersion();
+                points.add(new Point(cooking, p.p50(), Math.max(p.p50(), p.p75()), result.displayMinutes(),
+                        result.decision().name(), CookingPredictionSource.MODEL.name(), true));
+                continue;
+            }
             Optional<CookingMlClient.Prediction> ml = mlAlive
                     ? mlClient.predict(SIMULATION_ORDER_ID, storeId, mlMode, source, features)
                             .filter(p -> p.p50() != null && p.p75() != null)
@@ -89,7 +111,8 @@ public class CookingSimulationService {
         }
         long elapsed = (System.nanoTime() - start) / 1_000_000;
         return new CookingSimulationResponseDto(storeId, store.getStoreName(), kitchenMode.name(), menuCount, modelVersion,
-                elapsed, (int) CookingPolicy.AUTO_LIMIT, CookingPolicy.CONCURRENT_LIMIT, points);
+                elapsed, (int) CookingPolicy.AUTO_LIMIT, CookingPolicy.CONCURRENT_LIMIT, points, source,
+                CookingSimulationResponseDto.StoreLearning.of(state));
     }
 
     private static double round1(double v) {

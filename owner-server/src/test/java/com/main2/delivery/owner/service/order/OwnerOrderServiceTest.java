@@ -40,6 +40,7 @@ class OwnerOrderServiceTest {
     @Mock SimulationSpeed simulationSpeed;
     @Mock CookingPredictionRepository cookingPredictionRepository;
     @Mock AutoAction autoAction;
+    @Mock com.main2.delivery.owner.service.kitchen.CookingPredictionService predictions;
     @InjectMocks OwnerOrderService service;
 
     private void assertError(Runnable action, ErrorCode expected) {
@@ -67,6 +68,42 @@ class OwnerOrderServiceTest {
 
         verify(ownerOrderChanger).accept(1L, 10L, 5);
         verify(ownerOrderChanger).accept(1L, 10L, 120);
+    }
+
+    @Test
+    @DisplayName("매장 학습 적용 주문 (DUDU-116): 화면이 다른 시간을 보내도 저장한 AI 안내 시간(22분)으로 접수, 일반 주문은 보낸 값")
+    void learnedMinutesFixed() {
+        given(ownerOrderChanger.accept(anyLong(), anyLong(), anyInt()))
+                .willReturn(OrderEntity.builder().menuAmount(10000).build());
+        java.util.Map<String, Object> f = java.util.Map.of("cooking_order_count", 0);
+        given(cookingPredictionRepository.findById(10L)).willReturn(java.util.Optional.of(
+                com.main2.delivery.core.entity.CookingPredictionEntity.predicted(10L, 20L,
+                        com.main2.delivery.core.entity.CookingRequestMode.BUSY,
+                        com.main2.delivery.core.entity.CookingPredictionSource.MODEL, "store-demo-20-1", 22.0, 26.0, 22,
+                        com.main2.delivery.core.entity.CookingDecision.AUTO_ELIGIBLE, f, java.time.LocalDateTime.now())));
+        given(cookingPredictionRepository.findById(11L)).willReturn(java.util.Optional.of(
+                com.main2.delivery.core.entity.CookingPredictionEntity.predicted(11L, 20L,
+                        com.main2.delivery.core.entity.CookingRequestMode.NORMAL,
+                        com.main2.delivery.core.entity.CookingPredictionSource.MODEL, "original", 20.0, 24.0, 20,
+                        com.main2.delivery.core.entity.CookingDecision.MANUAL, f, java.time.LocalDateTime.now())));
+
+        service.accept(1L, 10L, new OrderAcceptRequestDto(15));
+        service.accept(1L, 11L, new OrderAcceptRequestDto(15));
+
+        verify(ownerOrderChanger).accept(1L, 10L, 22);
+        verify(ownerOrderChanger).accept(1L, 11L, 15);
+    }
+
+    @Test
+    void waitForPrediction() {
+        OrderEntity order = org.mockito.Mockito.mock(OrderEntity.class);
+        var store = org.mockito.Mockito.mock(com.main2.delivery.core.entity.StoreEntity.class);
+        given(orderRepository.findById(10L)).willReturn(java.util.Optional.of(order));
+        given(order.getStatus()).willReturn(com.main2.delivery.core.entity.OrderStatus.PENDING);
+        given(order.getStore()).willReturn(store);
+        given(predictions.predictionWaitMillis(order)).willReturn(500L);
+        assertError(() -> service.accept(1L, 10L, new OrderAcceptRequestDto(15)), OwnerErrorCode.ORDER_CONCURRENT_UPDATE);
+        verify(ownerOrderChanger, never()).accept(anyLong(), anyLong(), anyInt());
     }
 
     @Test

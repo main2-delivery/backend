@@ -15,6 +15,7 @@ import com.main2.delivery.owner.repository.kitchen.CookingPredictionRepository;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
 import com.main2.delivery.owner.service.kitchen.AutoAction;
+import com.main2.delivery.owner.service.kitchen.CookingPredictionService;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -53,6 +54,7 @@ public class OwnerOrderService {
     private final SimulationSpeed simulationSpeed;
     private final CookingPredictionRepository cookingPredictionRepository;
     private final AutoAction autoAction;
+    private final CookingPredictionService cookingPredictionService;
 
     // 1. 진행 중 주문 (화면을 새로 열거나 SSE 가 다시 붙었을 때)
     @Transactional(readOnly = true)
@@ -74,6 +76,23 @@ public class OwnerOrderService {
     // 3. 접수
     public OrderStatusResponseDto accept(Long ownerId, Long orderId, OrderAcceptRequestDto request) {
         Integer minutes = request == null ? null : request.getCookingMinutes();
+        // 매장 학습 적용 주문 (DUDU-116 매장별 학습): 화면에서 시간을 바꿔 보내도 서버가 저장한 AI 안내 시간으로 접수
+        CookingPredictionEntity prediction = cookingPredictionRepository.findById(orderId).orElse(null);
+        if (prediction == null) {
+            // 최초 SSE와 예측 저장 사이에도 매장 모델 주문은 임의 시간으로 접수하지 않는다.
+            OrderEntity order = orderRepository.findById(orderId).orElse(null);
+            if (order != null && order.getStatus() == OrderStatus.PENDING) {
+                storeOwnershipChecker.checkMyStore(ownerId, order.getStore().getId());
+                if (cookingPredictionService.predictionWaitMillis(order) > 0) {
+                    throw new BusinessException(OwnerErrorCode.ORDER_CONCURRENT_UPDATE,
+                            "AI 조리시간을 계산하고 있어요. 잠시 후 다시 수락해 주세요.");
+                }
+                prediction = cookingPredictionRepository.findById(orderId).orElse(null);
+            }
+        }
+        if (OwnerOrderResponseDto.learned(prediction) && !prediction.isAccepted()) {
+            minutes = prediction.getDisplayMinutes();
+        }
 
         // 조리 예상 시간 검사: 없거나 5~120분 밖이면 400 (DUDU-86). null 검사를 먼저 해야 비교에서 NPE 가 안 남
         if (minutes == null || minutes < MIN_COOKING_MINUTES || minutes >
@@ -154,7 +173,8 @@ public class OwnerOrderService {
         }
         CookingPredictionEntity prediction = cookingPredictionRepository.findById(orderId).orElse(null);
         return OwnerOrderResponseDto.from(order, orderItemRepository.findByOrderId(orderId), simulationSpeed.speed())
-                .withPrediction(prediction, autoAction.plan(prediction));
+                .withPrediction(prediction, autoAction.plan(prediction),
+                        prediction == null ? cookingPredictionService.predictionWaitMillis(order) : 0);
     }
 
     // 주문들의 메뉴를 IN 쿼리 한 번으로 가져와 주문별로 묶는다 (N+1 방지)
@@ -173,8 +193,12 @@ public class OwnerOrderService {
         }
         double speed = simulationSpeed.speed();   // 시연 배속 (DUDU-58). 목록 안에서 같은 값을 쓰게 한 번만 읽음
         List<OwnerOrderResponseDto> result = new ArrayList<>();
-        orders.forEach(order -> result.add(OwnerOrderResponseDto.from(order, itemsByOrder.getOrDefault(order.getId(), List.of()), speed)
-                .withPrediction(predictions.get(order.getId()), autoAction.plan(predictions.get(order.getId())))));
+        for (OrderEntity order : orders) {
+            CookingPredictionEntity prediction = predictions.get(order.getId());
+            result.add(OwnerOrderResponseDto.from(order, itemsByOrder.getOrDefault(order.getId(), List.of()), speed)
+                    .withPrediction(prediction, autoAction.plan(prediction),
+                            prediction == null ? cookingPredictionService.predictionWaitMillis(order) : 0));
+        }
         return result;
     }
 }

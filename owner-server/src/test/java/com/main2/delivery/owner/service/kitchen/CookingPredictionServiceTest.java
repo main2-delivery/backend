@@ -40,6 +40,8 @@ class CookingPredictionServiceTest {
     @Mock CookingMlClient mlClient;
     @Mock CookingRecordWriter recordWriter;
     @Mock SimulationSpeed simulationSpeed;
+    @Mock StoreCookingLearningService storeLearning;
+    @Mock com.main2.delivery.owner.repository.kitchen.CookingStoreModelRepository storeModels;
     @InjectMocks CookingPredictionService service;
 
     private static final Map<String, Object> FEATURES = Map.of("category_id", 1);
@@ -127,6 +129,84 @@ class CookingPredictionServiceTest {
 
         verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(CookingRequestMode.NORMAL), eq(CookingPredictionSource.STATS),
                 isNull(), eq(17.5), eq(22.0), eq(20), eq(CookingDecision.MANUAL), eq(FEATURES), any());
+    }
+
+    @Test
+    @DisplayName("매장 학습 적용 매장 (DUDU-116): 매장 모델 P50 20 → 자동 접수 안내 20분, 공통 모델은 부르지 않음")
+    void storeModel() {
+        pending(0, 15, 18);
+        given(recordWriter.mode(20L)).willReturn(KitchenMode.AUTO);
+        given(simulationSpeed.speed()).willReturn(20.0);
+        given(storeLearning.predict(20L, "demo", FEATURES))
+                .willReturn(Optional.of(new com.main2.delivery.owner.client.StoreCookingModelClient.Prediction("store-demo-20-1", 20.0, 24.0)));
+
+        service.predict(10L);
+
+        verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(CookingRequestMode.AUTO), eq(CookingPredictionSource.MODEL),
+                eq("store-demo-20-1"), eq(20.0), eq(24.0), eq(20), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
+        org.mockito.Mockito.verifyNoInteractions(mlClient);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.CsvSource({
+            "20,0,20,false", "20,9,20,false", "22,3,22,false", "57,9,57,false", "59,9,59,false",
+            "60,9,60,false", "60.01,0,60,true", "20,10,20,true", "20,11,20,true", "20.001,0,21,false"
+    })
+    void learnedOrderUsesRaw(double raw, int count, int display, boolean limited) {
+        pending(count, 15, 18);
+        given(simulationSpeed.speed()).willReturn(1.0);
+        given(storeLearning.predict(20L, "real", FEATURES)).willReturn(Optional.of(
+                new com.main2.delivery.owner.client.StoreCookingModelClient.Prediction("store-real-20-1", raw, raw + 4)));
+        given(recordWriter.mode(20L)).willReturn(KitchenMode.AUTO, KitchenMode.BUSY);
+        for (CookingRequestMode mode : new CookingRequestMode[]{CookingRequestMode.AUTO, CookingRequestMode.BUSY}) {
+            service.predict(10L);
+            CookingDecision blocked = mode == CookingRequestMode.AUTO ? CookingDecision.REVIEW : CookingDecision.RESTRICTED;
+            verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(mode), eq(CookingPredictionSource.MODEL),
+                    eq("store-real-20-1"), eq(raw), eq(raw + 4), eq(display),
+                    eq(limited ? blocked : CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
+        }
+        org.mockito.Mockito.verifyNoInteractions(mlClient);
+    }
+
+    @Test
+    void normalKeepsMinuteCeilingAndExistingBounds() {
+        assertThat(CookingPolicy.learned(CookingRequestMode.NORMAL, 0, 2).displayMinutes()).isEqualTo(5);
+        assertThat(CookingPolicy.learned(CookingRequestMode.NORMAL, 11, 60.01))
+                .isEqualTo(new CookingPolicy.Result(CookingDecision.MANUAL, 61));
+        assertThat(CookingPolicy.learned(CookingRequestMode.NORMAL, 0, 121).displayMinutes()).isEqualTo(120);
+    }
+
+    @Test
+    void onlyActiveStoreWaitsAndTimeoutReleases() {
+        var order = org.mockito.Mockito.mock(com.main2.delivery.core.entity.OrderEntity.class);
+        var store = org.mockito.Mockito.mock(com.main2.delivery.core.entity.StoreEntity.class);
+        given(order.getStatus()).willReturn(OrderStatus.PENDING);
+        given(order.getStore()).willReturn(store);
+        given(store.getId()).willReturn(20L);
+        given(order.getUpdatedAt()).willReturn(java.time.LocalDateTime.now());
+        given(simulationSpeed.speed()).willReturn(1.0);
+        assertThat(service.predictionWaitMillis(order)).isZero();
+        var active = org.mockito.Mockito.mock(com.main2.delivery.core.entity.CookingStoreModelEntity.class);
+        given(storeModels.active(20L, com.main2.delivery.core.entity.CookingDataSource.REAL)).willReturn(Optional.of(active));
+        assertThat(service.predictionWaitMillis(order)).isBetween(1L, 7000L);
+        given(order.getUpdatedAt()).willReturn(java.time.LocalDateTime.now().minusSeconds(8));
+        assertThat(service.predictionWaitMillis(order)).isZero();
+    }
+
+    @Test
+    @DisplayName("매장 모델 응답이 없으면 공통 모델 + 기존 정책 (5분 반올림)")
+    void storeModelDown() {
+        pending(0, 15, 18);
+        given(recordWriter.mode(20L)).willReturn(KitchenMode.BUSY);
+        given(simulationSpeed.speed()).willReturn(20.0);
+        given(storeLearning.predict(20L, "demo", FEATURES)).willReturn(Optional.empty());
+        given(mlClient.predict(10L, 20L, "busy", "demo", FEATURES))
+                .willReturn(Optional.of(new CookingMlClient.Prediction("original", 20.0, 24.0, 20, "auto_eligible")));
+
+        service.predict(10L);
+
+        verify(recordWriter).savePrediction(eq(10L), eq(20L), eq(CookingRequestMode.BUSY), eq(CookingPredictionSource.MODEL),
+                eq("original"), eq(20.0), eq(24.0), eq(20), eq(CookingDecision.AUTO_ELIGIBLE), eq(FEATURES), any());
     }
 
     @Test
