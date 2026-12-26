@@ -18,6 +18,7 @@ import lombok.extern.slf4j.Slf4j;
 public class CookingRetrainScheduler {
 
     private final CookingRetrainService cookingRetrainService;
+    private final StoreCookingLearningService storeLearningService;
 
     @Scheduled(fixedDelayString = "${ddip.kitchen.retrain.check-interval:60s}", initialDelayString = "${ddip.kitchen.retrain.check-interval:60s}")
     public void check() {
@@ -26,6 +27,26 @@ public class CookingRetrainScheduler {
                 cookingRetrainService.retrainIfDue(source);
             } catch (RuntimeException e) {
                 log.warn("자동 재학습 실패 source={} : {}", source, e.getMessage());
+            }
+        }
+    }
+
+    // 매장별 학습 (DUDU-116): 매장마다 마지막 매장 학습 이후 직접 접수·완료가 30건 이상이면 그 매장만 학습
+    // 시연 때 30번째 완료 뒤 오래 기다리지 않게 공통 재학습보다 자주 확인 (기본 15초)
+    @Scheduled(fixedDelayString = "${ddip.kitchen.store-retrain.check-interval:15s}",
+            initialDelayString = "${ddip.kitchen.store-retrain.check-interval:15s}")
+    public void checkStores() {
+        for (CookingDataSource source : CookingDataSource.values()) {
+            try {
+                for (Long storeId : storeLearningService.candidates(source)) {
+                    try {
+                        storeLearningService.retrainIfDue(storeId, source);
+                    } catch (RuntimeException e) {
+                        log.warn("매장 자동 학습 실패 store={} source={} : {}", storeId, source, e.getMessage());
+                    }
+                }
+            } catch (RuntimeException e) {
+                log.warn("매장 학습 대상 조회 실패 source={} : {}", source, e.getMessage());
             }
         }
     }

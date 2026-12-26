@@ -39,9 +39,10 @@ class CookingSimulationServiceTest {
     @Mock CookingFeatureCalculator featureCalculator;
     @Mock CookingMlClient mlClient;
     @Mock SimulationSpeed simulationSpeed;
+    @Mock StoreCookingLearningService storeLearning;
 
     private CookingSimulationService service() {
-        return new CookingSimulationService(storeRepository, featureCalculator, mlClient, simulationSpeed);
+        return new CookingSimulationService(storeRepository, featureCalculator, mlClient, simulationSpeed, storeLearning);
     }
 
     private StoreEntity store() {
@@ -80,6 +81,25 @@ class CookingSimulationServiceTest {
         assertThat(r.points().get(20).decision()).isEqualTo("RESTRICTED");
         assertThat(r.autoLimit()).isEqualTo(60);
         assertThat(r.concurrentLimit()).isEqualTo(10);
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(doubles = {20, 22, 57, 59, 60, 60.01, 20.001, 121})
+    void storeSimulationUsesOrderPolicy(double raw) {
+        store();
+        given(storeLearning.predict(eq(20L), eq("real"), anyMap())).willReturn(Optional.of(
+                new com.main2.delivery.owner.client.StoreCookingModelClient.Prediction("store-real-20-1", raw, raw + 4)));
+        for (KitchenMode mode : KitchenMode.values()) {
+            var response = service().simulate(20L, mode, 2, "real");
+            assertThat(response.points()).hasSize(21);
+            for (Point p : response.points()) {
+                var expected = CookingPolicy.learned(com.main2.delivery.core.entity.CookingRequestMode.of(mode),
+                        p.cookingOrderCount(), raw);
+                assertThat(p).isEqualTo(new Point(p.cookingOrderCount(), raw, raw + 4, expected.displayMinutes(),
+                        expected.decision().name(), "MODEL", true));
+            }
+        }
+        org.mockito.Mockito.verifyNoInteractions(mlClient);
     }
 
     @Test
