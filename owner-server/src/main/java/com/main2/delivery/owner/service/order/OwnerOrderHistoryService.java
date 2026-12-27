@@ -70,7 +70,7 @@ public class OwnerOrderHistoryService {
 
     // 기간 안 주문을 상태별로 나눠 담은 합계 (오늘 요약 계산용)
     private record StatusTotals(long orderCount, long deliveredCount, long salesAmount,
-                                long inProgressCount, long inProgressAmount,
+                                long inProgressCount, long inProgressAmount, long canceledAmount,
                                 long canceledCount, long rejectedCount) {
     }
 
@@ -144,6 +144,7 @@ public class OwnerOrderHistoryService {
                 .inProgressAmount(today.inProgressAmount())
                 .canceledCount(today.canceledCount())
                 .rejectedCount(today.rejectedCount())
+                .canceledAmount(today.canceledAmount())
                 .yesterdayOrderCount(yesterday.orderCount())
                 .yesterdaySalesAmount(yesterday.salesAmount())
                 // 점주 부담 할인은 아직 없어서 0 (쿠폰은 지환 작업 후 추가)
@@ -155,11 +156,12 @@ public class OwnerOrderHistoryService {
     }
 
     // 기간 상태별 합계를 매출 기준대로 나눠 담는다
+    // 취소·환불: 상태를 그때그때 다시 세므로 접수 후 고객 취소(환불)·거절된 주문은 다음 조회부터 매출에서 빠지고 취소 금액으로 옮겨감
     // - 결제 대기·결제 만료: 어디에도 넣지 않음 (주문 수에서도 제외)
     // - 접수 이후(접수~배달 완료): 매출 / 배달 완료 건수 · 진행 중은 따로 / 취소·거절: 건수만
     private StatusTotals sumByStatus(Long storeId, LocalDateTime start, LocalDateTime end) {
         long orderCount = 0, deliveredCount = 0, salesAmount = 0;
-        long inProgressCount = 0, inProgressAmount = 0, canceledCount = 0, rejectedCount = 0;
+        long inProgressCount = 0, inProgressAmount = 0, canceledCount = 0, rejectedCount = 0, canceledAmount = 0;
         for (Object[] row : orderRepository.sumByStatus(storeId, start, end)) {
             OrderStatus rowStatus = (OrderStatus) row[0];
             long count = ((Number) row[1]).longValue();
@@ -178,12 +180,14 @@ public class OwnerOrderHistoryService {
                 inProgressAmount += amount;
             } else if (rowStatus == OrderStatus.CANCELED) {
                 canceledCount += count;
+                canceledAmount += amount;
             } else if (rowStatus == OrderStatus.REJECTED) {
                 rejectedCount += count;
+                canceledAmount += amount;
             }
         }
         return new StatusTotals(orderCount, deliveredCount, salesAmount,
-                inProgressCount, inProgressAmount, canceledCount, rejectedCount);
+                inProgressCount, inProgressAmount, canceledAmount, canceledCount, rejectedCount);
     }
 
     // 접수 → 조리 완료 걸린 시간의 평균(분, 반올림). 조리 완료 주문이 없으면 null
