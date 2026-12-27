@@ -73,7 +73,6 @@ ddip:
     dispatch-strategy: ${DISPATCH_STRATEGY:NEAREST}   # 배차 방식 (#39) NEAREST / HUNGARIAN. 실행 중엔 PUT /api/delivery/dispatch/strategy
     move-interval-ms: 1000       # 로봇 위치 갱신 주기 (= 위치 전송 주기)
     speed-mps: 1.6               # 로봇 실제 속도 m/s (보도 로봇, 약 시속 5.8km, 실제 배달로봇 수준). 차도 로봇은 #129에서 없앰
-    time-scale: 20               # 시연 배속. 1초에 32m
     arrival-radius-m: 20         # 이 거리 안에 들어오면 도착으로 판정 (실제 GPS 오차 대비)
     simulation-enabled: true     # 로봇 이동 시뮬레이터. 실제 로봇 GPS가 붙으면 false
     battery:                     # 배터리 시뮬레이션: 배달하면 줄고, 대기 중엔 충전
@@ -90,6 +89,8 @@ ddip:
       shared-road-factor: 0.7    # 차도·인도 안 나뉜 길
       slow-path-factor: 0.3      # 육교·지하보도·계단
       crosswalk-max-wait-seconds: 90   # 횡단보도 신호 대기 0~90초 (실제 시간, 배속만큼 줄어듦)
+  simulation:
+    speed: ${SIM_SPEED:1}   # 시연 배속 시작값 (업주 서버와 같게). 실행 중엔 관리자 시연 배속 카드 → Redis ddip:sim:speed. 로봇은 RobotSpeed 표로 한 단계 빠르게 (DUDU-138)
   mq:
     enabled: ${MQ_ENABLED:false}   # (#57) true: RabbitMQ로 이벤트 / false: 지금처럼 REST
 # 티맵 경로 API (#109). 키는 .env 의 TMAP_APP_KEY, 없으면 직선으로 이동
