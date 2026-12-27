@@ -12,7 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.store.dto.ledger.AdjustReasonResponse;
-import com.main2.delivery.store.service.autoorder.StockLoweredEvent;
+import com.main2.delivery.store.service.autoorder.AutoOrderCheckEvent;
 import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
 import com.main2.delivery.store.dto.ledger.LedgerEntryResponse;
@@ -21,6 +21,7 @@ import com.main2.delivery.store.dto.ledger.LedgerPeriodResponse;
 import com.main2.delivery.store.dto.ledger.TodayUsageResponse;
 import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.IngredientRepository;
+import com.main2.delivery.store.repository.IngredientRepository.StockLevel;
 import com.main2.delivery.store.repository.LedgerRow;
 import com.main2.delivery.store.repository.LedgerSearch;
 import com.main2.delivery.store.repository.StockLedgerEntry;
@@ -45,8 +46,9 @@ public class StockLedgerService {
     //      실사(STOCKTAKE)면 직전 실사부터의 구간을 요약해 저장하고, 커밋 후 보정 계산을 시작하라는 신호를 냄 (DUDU-65)
     @Transactional
     public AdjustResponse adjust(Long ingredientId, AdjustRequest req){
-        Long current = ingredientRepository.findStockForUpdate(ingredientId)
+        StockLevel level = ingredientRepository.findLevelForUpdate(ingredientId)
                         .orElseThrow(() -> new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND));
+        long current = level.stock();
 
         long actual = req.actualStock();
         long delta = actual - current;
@@ -59,9 +61,9 @@ public class StockLedgerService {
             stocktakeIntervalRecorder.record(ingredientId, ledgerId);
             eventPublisher.publishEvent(new StocktakeSavedEvent(tenant.storeId(), tenant.schemaName(), ingredientId));
         }
-        if (delta < 0){
-            // 줄었으면 커밋 뒤 자동 발주 확인 (DUDU-42)
-            eventPublisher.publishEvent(new StockLoweredEvent(tenant.storeId(), tenant.schemaName()));
+        if (StockLevel.crossedBelow(current, actual, level.safetyStock())){
+            // 안전재고 위에서 밑으로 떨어졌으면 커밋 뒤 자동 발주 확인 (DUDU-42)
+            eventPublisher.publishEvent(new AutoOrderCheckEvent(tenant.storeId(), tenant.schemaName(), List.of(ingredientId)));
         }
 
         return new AdjustResponse(ingredientId, delta, actual, req.reason());

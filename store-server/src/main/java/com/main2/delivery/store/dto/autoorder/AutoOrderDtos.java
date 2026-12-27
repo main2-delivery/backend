@@ -35,8 +35,8 @@ public final class AutoOrderDtos {
     public record StatusResponse(boolean enabled, int readyCount, int problemCount, List<IngredientStatus> ingredients) {
     }
 
-    // 거래처 하나에 대한 결과. action: CREATED(초안 만듦), UPDATED(기존 초안 고침), SKIPPED_TODAY(오늘 이미 계산),
-    //   NO_ORDER(계산했지만 시킬 양 없음), FAILED(ml-python 실패 등)
+    // 거래처 하나에 대한 결과. action: CREATED(초안 만듦), UPDATED(기존 초안 고침),
+    //   NO_ORDER(계산했지만 시킬 양 없음), FAILED(ml-python 실패·거래처 삭제·저장 실패)
     public record RunResult(Long supplierId, String supplierName, String action, Long purchaseOrderId,
                             List<String> triggeredBy, int itemCount, String modelAction, String message) {
     }

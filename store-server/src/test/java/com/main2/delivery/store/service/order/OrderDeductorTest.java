@@ -24,6 +24,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import com.main2.delivery.store.repository.IngredientRepository;
+import com.main2.delivery.store.repository.IngredientRepository.StockLevel;
 import com.main2.delivery.store.repository.OrderDeductionRepository;
 import com.main2.delivery.store.repository.RecipeLine;
 import com.main2.delivery.store.repository.RecipeRepository;
@@ -95,12 +96,36 @@ class OrderDeductorTest {
         given(orderDeductionRepository.markIfFirst(5L, ACCEPTED_AT)).willReturn(true);
         given(recipeRepository.findLinesByMenuIds(any())).willReturn(List.of(new RecipeLine(10L, 100L, 220L)));
         given(ingredientRepository.addStock(100L, -440L)).willReturn(1);
-        given(ingredientRepository.findStockForUpdate(100L)).willReturn(Optional.of(560L));
+        given(ingredientRepository.findLevelForUpdate(100L)).willReturn(Optional.of(new StockLevel(560L, 100L)));
 
-        orderDeductor.deduct(5L, ACCEPTED_AT, List.of(new OrderItem(10L, 2)));
+        List<Long> crossed = orderDeductor.deduct(5L, ACCEPTED_AT, List.of(new OrderItem(10L, 2)));
 
         verify(orderDeductionRepository).insertItems(5L, Map.of(10L, 2L));
         verify(ingredientRepository).addStock(100L, -440L);
         verify(stockLedgerRepository).insert(any());
+        assertThat(crossed).isEmpty();   // 1000 → 560, 안전재고 100 위
+    }
+
+    @Test
+    @DisplayName("안전재고 위에서 밑으로 떨어진 재료만 돌려준다 (이미 밑이던 재료는 빼고)")
+    void crossedBelowSafety() {
+        given(orderDeductionRepository.markIfFirst(6L, ACCEPTED_AT)).willReturn(true);
+        given(recipeRepository.findLinesByMenuIds(any())).willReturn(List.of(
+                new RecipeLine(10L, 100L, 200L), new RecipeLine(10L, 200L, 10L), new RecipeLine(10L, 300L, 10L)));
+        given(ingredientRepository.addStock(anyLong(), anyLong())).willReturn(1);
+        // 100: 1100 → 900 (안전 1000) 떨어짐 / 200: 50 → 40 (안전 100) 이미 밑 / 300: 1000 → 990 (안전 1000) 딱 안전재고에서 밑으로
+        given(ingredientRepository.findLevelForUpdate(100L)).willReturn(Optional.of(new StockLevel(900L, 1000L)));
+        given(ingredientRepository.findLevelForUpdate(200L)).willReturn(Optional.of(new StockLevel(40L, 100L)));
+        given(ingredientRepository.findLevelForUpdate(300L)).willReturn(Optional.of(new StockLevel(990L, 1000L)));
+
+        assertThat(orderDeductor.deduct(6L, ACCEPTED_AT, List.of(new OrderItem(10L, 1)))).containsExactly(100L, 300L);
+    }
+
+    @Test
+    @DisplayName("안전재고가 0이면 재고가 마이너스가 돼도 트리거 없음")
+    void zeroSafety_noTrigger() {
+        assertThat(StockLevel.crossedBelow(5, -3, 0)).isFalse();
+        assertThat(StockLevel.crossedBelow(5, 4, 5)).isTrue();
+        assertThat(StockLevel.crossedBelow(4, 3, 5)).isFalse();
     }
 }

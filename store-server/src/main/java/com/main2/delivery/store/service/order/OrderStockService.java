@@ -11,7 +11,7 @@ import com.main2.delivery.store.event.OrderEventMessage;
 import com.main2.delivery.store.repository.OrderDeductionRepository;
 import com.main2.delivery.store.repository.TenantRepository;
 import com.main2.delivery.store.repository.TenantRow;
-import com.main2.delivery.store.service.autoorder.StockLoweredEvent;
+import com.main2.delivery.store.service.autoorder.AutoOrderCheckEvent;
 import com.main2.delivery.store.tenant.CurrentTenant;
 import com.main2.delivery.store.tenant.TenantContext;
 
@@ -49,9 +49,11 @@ public class OrderStockService {
                     log.warn("주문 품목이 없는 접수 이벤트 (차감 안 함) storeId={} orderId={}", event.storeId(), event.orderId());
                     return;
                 }
-                TenantContext.run(current, () -> orderDeductor.deduct(event.orderId(), event.occurredAt(), items));
-                // 차감은 끝났고(커밋됨) 재고가 줄었으니 자동 발주 확인 (비동기, DUDU-42)
-                eventPublisher.publishEvent(new StockLoweredEvent(tenant.storeId(), tenant.schemaName()));
+                List<Long> crossed = TenantContext.call(current, () -> orderDeductor.deduct(event.orderId(), event.occurredAt(), items));
+                // 차감은 끝났고(커밋됨), 안전재고 밑으로 떨어진 재료가 있을 때만 자동 발주 확인 (비동기, DUDU-42)
+                if (!crossed.isEmpty()){
+                    eventPublisher.publishEvent(new AutoOrderCheckEvent(tenant.storeId(), tenant.schemaName(), crossed));
+                }
             }
             case "ORDER_CANCELED" -> TenantContext.run(current, () -> {
                 if (orderDeductionRepository.exists(event.orderId())){

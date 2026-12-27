@@ -9,6 +9,7 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -34,12 +35,16 @@ import com.main2.delivery.store.repository.PurchaseOrderRow;
 import com.main2.delivery.store.repository.PurchaseOrderSearch;
 import com.main2.delivery.store.repository.SupplierRepository;
 import com.main2.delivery.store.service.inbound.InboundLine;
+import com.main2.delivery.store.service.autoorder.AutoOrderCheckEvent;
 import com.main2.delivery.store.service.inbound.InboundService;
+import com.main2.delivery.store.tenant.CurrentTenant;
+import com.main2.delivery.store.tenant.TenantContext;
 
 import lombok.RequiredArgsConstructor;
 
 // [목적] 발주서. 상태를 바꾸는 작업(수정·확정·취소·입고)은 모두 먼저 발주서 행을 잠근 뒤(FOR UPDATE) 상태를 확인한다
 //        → 취소와 입고가 동시에 와도 한쪽이 끝난 뒤의 상태로 판단해서 "취소됐는데 입고됨" 같은 일이 없음
+//        잠그는 순서: 거래처가 필요하면 거래처(공유) → 발주서. 자동 발주 저장(AutoOrderWriter)도 거래처 → 발주서 순서라 서로 엇갈려 기다리지 않음
 @Service
 @RequiredArgsConstructor
 public class PurchaseOrderService {
@@ -48,6 +53,7 @@ public class PurchaseOrderService {
     private final IngredientSupplierRepository ingredientSupplierRepository;
     private final InboundRepository inboundRepository;
     private final InboundService inboundService;
+    private final ApplicationEventPublisher eventPublisher;
 
     // [목적] 발주서 초안. 품목마다 이 거래처와의 연결에서 포장·가격을 복사
     @Transactional
@@ -85,12 +91,13 @@ public class PurchaseOrderService {
     // [목적] 점주 확정 (DRAFT → CONFIRMED). 이후 품목 수정 불가. 거래처가 삭제됐으면 확정할 수 없음
     @Transactional
     public PurchaseOrderResponse confirm(Long purchaseOrderId){
+        // 거래처를 먼저 (발주서의 거래처는 바뀌지 않으므로 잠그기 전에 읽어도 됨) → 그다음 발주서 잠금
+        if (!supplierRepository.existsForShare(find(purchaseOrderId).supplierId())){
+            throw new BusinessException(StoreErrorCode.SUPPLIER_NOT_FOUND);
+        }
         PurchaseOrderStatus status = lockStatus(purchaseOrderId);
         if (status != PurchaseOrderStatus.DRAFT){
             throw new BusinessException(StoreErrorCode.PURCHASE_ORDER_INVALID_STATUS, "초안 상태에서만 확정할 수 있습니다.");
-        }
-        if (!supplierRepository.existsForShare(find(purchaseOrderId).supplierId())){
-            throw new BusinessException(StoreErrorCode.SUPPLIER_NOT_FOUND);
         }
         purchaseOrderRepository.confirm(purchaseOrderId);
         return getPurchaseOrder(purchaseOrderId);
@@ -104,6 +111,13 @@ public class PurchaseOrderService {
             throw new BusinessException(StoreErrorCode.PURCHASE_ORDER_INVALID_STATUS, "입고가 시작됐거나 이미 끝난 발주서는 취소할 수 없습니다.");
         }
         purchaseOrderRepository.cancel(purchaseOrderId);
+        if (status == PurchaseOrderStatus.CONFIRMED){
+            // 확정 발주서 취소 = 오고 있던 양이 사라짐 → 그 재료들이 안전재고 밑이 됐을 수 있음 (DUDU-42)
+            List<Long> ingredientIds = purchaseOrderRepository.findItems(purchaseOrderId).stream()
+                    .map(PurchaseOrderItemRow::ingredientId).toList();
+            CurrentTenant tenant = TenantContext.get();
+            eventPublisher.publishEvent(new AutoOrderCheckEvent(tenant.storeId(), tenant.schemaName(), ingredientIds));
+        }
         return getPurchaseOrder(purchaseOrderId);
     }
 

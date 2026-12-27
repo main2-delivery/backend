@@ -48,6 +48,21 @@ public final class TenantContext {
         }
     }
 
+    // run 과 같고 결과를 돌려줌
+    public static <T> T call(CurrentTenant tenant, java.util.function.Supplier<T> task){
+        CurrentTenant previous = CURRENT.get();
+        CURRENT.set(tenant);
+        try{
+            return task.get();
+        } finally{
+            if(previous == null){
+                CURRENT.remove();
+            } else {
+                CURRENT.set(previous);
+            }
+        }
+    }
+
     // 현재 매장 스키마의 표 이름. SQL의 FROM INSERT INTO UPDATE 자리에 넣는다
     // 예) table("ingredient") -> `ddip_store_12`.`ingredient`
     public static String table(String tableName){

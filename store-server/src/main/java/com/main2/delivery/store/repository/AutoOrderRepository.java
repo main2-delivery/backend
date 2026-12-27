@@ -37,12 +37,6 @@ public class AutoOrderRepository {
                 .query(Boolean.class).optional().orElse(false);
     }
 
-    // [목적] 자동 발주 계산은 이 줄을 잠그고 한 번에 하나씩 (같은 거래처 초안이 두 장 생기지 않게)
-    public boolean lockAndCheckEnabled(){
-        return jdbcClient.sql("SELECT enabled FROM " + TenantContext.table("auto_order_setting") + " WHERE setting_id = 1 FOR UPDATE")
-                .query(Boolean.class).optional().orElse(false);
-    }
-
     public void setEnabled(boolean enabled){
         jdbcClient.sql("UPDATE " + TenantContext.table("auto_order_setting") + " SET enabled = ? WHERE setting_id = 1")
                 .param(enabled).update();
@@ -72,6 +66,15 @@ public class AutoOrderRepository {
                 .params(autoOrder, ingredientId).update();
     }
 
+    // [목적] 자동 발주 초안을 쓰기 직전에 이 거래처 줄을 잠금 (AutoOrderWriter)
+    //  같은 거래처 초안을 쓰는 계산끼리만 한 줄로 → "열린 초안 있나 → 없으면 만듦" 사이에 다른 계산이 끼어들어 초안이 두 장 생기지 않음
+    //  삭제된 거래처면 false
+    public boolean lockSupplier(Long supplierId){
+        return jdbcClient.sql("SELECT supplier_id FROM " + TenantContext.table("supplier")
+                        + " WHERE supplier_id = ? AND deleted_at IS NULL FOR UPDATE")
+                .param(supplierId).query(Long.class).optional().isPresent();
+    }
+
     public int setSupplierLeadTime(Long supplierId, Integer leadTimeDays){
         return jdbcClient.sql("UPDATE " + TenantContext.table("supplier") + " SET lead_time_days = ? WHERE supplier_id = ? AND deleted_at IS NULL")
                 .params(leadTimeDays, supplierId).update();
@@ -99,34 +102,22 @@ public class AutoOrderRepository {
     }
 
     // ── 계산 기록 ──
-    public record OpenDraft(Long purchaseOrderId, LocalDate lastPlannedOn) {
-    }
-
     // [목적] 이 거래처의 아직 확정 안 된 자동 발주 초안 (있으면 새로 만들지 않고 고침)
-    public Optional<OpenDraft> findOpenDraft(Long supplierId){
-        String sql = "SELECT p.purchase_order_id, DATE(MAX(a.created_at)) AS last_planned_on"
-                + " FROM " + TenantContext.table("auto_order_plan") + " a JOIN " + TenantContext.table("purchase_order")
-                + " p ON p.purchase_order_id = a.purchase_order_id"
+    public Optional<Long> findOpenDraftId(Long supplierId){
+        String sql = "SELECT p.purchase_order_id FROM " + TenantContext.table("auto_order_plan") + " a JOIN "
+                + TenantContext.table("purchase_order") + " p ON p.purchase_order_id = a.purchase_order_id"
                 + " WHERE a.supplier_id = ? AND p.status = 'DRAFT'"
-                + " GROUP BY p.purchase_order_id ORDER BY p.purchase_order_id DESC LIMIT 1";
-        return jdbcClient.sql(sql).param(supplierId)
-                .query((rs, n) -> new OpenDraft(rs.getLong("purchase_order_id"), rs.getObject("last_planned_on", LocalDate.class)))
-                .optional();
+                + " ORDER BY p.purchase_order_id DESC LIMIT 1";
+        return jdbcClient.sql(sql).param(supplierId).query(Long.class).optional();
     }
 
-    // [목적] 이 거래처를 마지막으로 계산한 날 (초안을 점주가 취소했어도 그날은 다시 만들지 않게)
-    public Optional<LocalDate> findLastPlannedOn(Long supplierId){
-        return jdbcClient.sql("SELECT DATE(MAX(created_at)) FROM " + TenantContext.table("auto_order_plan") + " WHERE supplier_id = ?")
-                .param(supplierId).query(LocalDate.class).optional();
-    }
-
-    // [목적] 오늘 이 거래처 계산에서 실제로 발주량을 낸 재료 (이미 초안에 들어간 재료)
-    //  새로 안전재고 밑으로 내려간 재료가 여기 없으면 오늘 계산했어도 다시 계산한다
-    public java.util.Set<Long> findOrderedToday(Long supplierId, LocalDate today){
-        String sql = "SELECT DISTINCT i.ingredient_id FROM " + TenantContext.table("auto_order_plan") + " a JOIN "
-                + TenantContext.table("auto_order_plan_item") + " i ON i.plan_id = a.plan_id"
-                + " WHERE a.supplier_id = ? AND a.created_at >= ? AND i.pack_count > 0";
-        return new java.util.HashSet<>(jdbcClient.sql(sql).params(supplierId, today.atStartOfDay()).query(Long.class).list());
+    // [목적] 열린 자동 초안에 이미 들어 있는 재료 (하루 한 번 훑기에서 다시 계산하지 않게)
+    public java.util.Set<Long> findOpenDraftIngredientIds(){
+        String sql = "SELECT DISTINCT pi.ingredient_id FROM " + TenantContext.table("purchase_order_item") + " pi JOIN "
+                + TenantContext.table("purchase_order") + " p ON p.purchase_order_id = pi.purchase_order_id"
+                + " WHERE p.status = 'DRAFT' AND p.purchase_order_id IN (SELECT purchase_order_id FROM "
+                + TenantContext.table("auto_order_plan") + " WHERE purchase_order_id IS NOT NULL)";
+        return new java.util.HashSet<>(jdbcClient.sql(sql).query(Long.class).list());
     }
 
     public Long insertPlan(Long purchaseOrderId, Long supplierId, Long triggerIngredientId, String modelAction){

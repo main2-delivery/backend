@@ -174,6 +174,22 @@ public class IngredientRepository {
         return jdbcClient.sql(sql).param(ingredientId).query(Long.class).optional();
     }
 
+    // [목적] 재고와 안전재고를 함께 읽으면서 잠금. 안전재고 밑으로 "떨어지는 순간"을 판단할 때 (자동 발주 트리거, DUDU-42)
+    public record StockLevel(long stock, long safetyStock) {
+        // 이 변화로 안전재고 위(같음 포함)에서 밑으로 내려갔나. 안전재고 0 이하면 트리거 없음
+        public static boolean crossedBelow(long before, long after, long safetyStock){
+            return safetyStock > 0 && before >= safetyStock && after < safetyStock;
+        }
+    }
+
+    public Optional<StockLevel> findLevelForUpdate(Long ingredientId){
+        String sql = "SELECT stock, safety_stock FROM " + TenantContext.table("ingredient")
+                    + " WHERE ingredient_id = ? AND deleted_at IS NULL FOR UPDATE";
+
+        return jdbcClient.sql(sql).param(ingredientId)
+                .query((rs, n) -> new StockLevel(rs.getLong("stock"), rs.getLong("safety_stock"))).optional();
+    }
+
     // [목적] 수량을 정해진 값으로. 원장 기록과 같은 트랜잭션 안에서만 부른다.
     public void updateStock(Long ingredientId, long stock){
         String sql = "UPDATE " + TenantContext.table("ingredient")
