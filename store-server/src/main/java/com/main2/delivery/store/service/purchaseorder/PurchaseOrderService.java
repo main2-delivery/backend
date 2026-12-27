@@ -10,6 +10,7 @@ import java.util.function.Function;
 import java.util.stream.Collectors;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -126,9 +127,21 @@ public class PurchaseOrderService {
     //   2. 요청 품목이 이 발주서의 품목인지
     //   3. 직접 입고와 같은 처리(InboundService.record)로 재고 += , 원장 INBOUND, 송장 저장 (발주서 번호 연결)
     //   4. 품목별 받은 양 += → 모든 품목이 주문량 이상이면 RECEIVED, 아니면 PARTIALLY_RECEIVED
+    //   requestId(멱등 키): 발주서를 잠근 뒤 이 번호로 만든 입고가 있으면 다시 입고하지 않고 지금 발주서를 돌려줌
+    //     같은 요청 두 개는 발주서 잠금에서 한 줄로 서므로, 두 번째는 첫 번째 커밋 뒤에 이 확인에서 걸림
+    //     (일부만 받은 발주서는 두 번째도 "입고할 수 있는 상태"라서 상태 확인만으로는 못 막음)
     @Transactional
-    public PurchaseOrderResponse receive(Long purchaseOrderId, PurchaseOrderReceiveRequest req){
+    public PurchaseOrderResponse receive(Long purchaseOrderId, PurchaseOrderReceiveRequest req, String requestId){
         PurchaseOrderStatus status = lockStatus(purchaseOrderId);
+        if (requestId != null){
+            var done = inboundRepository.findByRequestId(requestId);
+            if (done.isPresent()){
+                if (!purchaseOrderId.equals(done.get().purchaseOrderId())){
+                    throw new BusinessException(StoreErrorCode.IDEMPOTENCY_KEY_REUSED);
+                }
+                return getPurchaseOrder(purchaseOrderId);
+            }
+        }
         if (!status.canReceive()){
             throw new BusinessException(StoreErrorCode.PURCHASE_ORDER_INVALID_STATUS, "확정된 발주서만 입고할 수 있습니다.");
         }
@@ -145,7 +158,11 @@ public class PurchaseOrderService {
             lines.add(new InboundLine(item.ingredientId(), it.quantity(), it.amount(), item.purchaseOrderItemId()));
         }
 
-        inboundService.record(order.supplierId(), purchaseOrderId, req.receivedAt(), blankToNull(req.memo()), lines);
+        try{
+            inboundService.record(order.supplierId(), purchaseOrderId, req.receivedAt(), blankToNull(req.memo()), lines, requestId);
+        } catch (DuplicateKeyException e){
+            throw new BusinessException(StoreErrorCode.IDEMPOTENCY_KEY_REUSED);   // 같은 번호가 그 사이 다른 입고에 쓰임
+        }
 
         for (InboundLine line : lines){
             purchaseOrderRepository.addReceivedQty(line.purchaseOrderItemId(), line.quantity());

@@ -6,6 +6,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -23,6 +24,8 @@ import com.main2.delivery.store.service.purchaseorder.PurchaseOrderStatus;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import com.main2.delivery.store.support.IdempotencyKey;
+
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -71,7 +74,8 @@ public class PurchaseOrderController {
 
     @PostMapping("/{purchaseOrderId}/receive")
     public ApiResponse<PurchaseOrderResponse> receive(@PathVariable Long purchaseOrderId,
-                                                      @Valid @RequestBody PurchaseOrderReceiveRequest request){
-        return ApiResponse.ok(purchaseOrderService.receive(purchaseOrderId, request));
+                                                      @Valid @RequestBody PurchaseOrderReceiveRequest request,
+                                                      @RequestHeader(value = IdempotencyKey.HEADER, required = false) String idempotencyKey){
+        return ApiResponse.ok(purchaseOrderService.receive(purchaseOrderId, request, IdempotencyKey.normalize(idempotencyKey)));
     }
 }

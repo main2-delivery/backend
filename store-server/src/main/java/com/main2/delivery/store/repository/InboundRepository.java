@@ -49,13 +49,25 @@ public class InboundRepository {
                 + " LEFT JOIN " + TenantContext.table("supplier") + " p ON p.supplier_id = b.supplier_id";
     }
 
-    public Long save(Long supplierId, Long purchaseOrderId, long totalAmount, String memo, LocalDateTime receivedAt){
+    // requestId: 멱등 키 (없으면 null). 같은 번호가 이미 있으면 DuplicateKeyException
+    public Long save(Long supplierId, Long purchaseOrderId, long totalAmount, String memo, LocalDateTime receivedAt, String requestId){
         String sql = "INSERT INTO " + TenantContext.table("inbound")
-                + " (supplier_id, purchase_order_id, total_amount, memo, received_at) VALUES (?, ?, ?, ?, ?)";
+                + " (supplier_id, purchase_order_id, total_amount, memo, received_at, request_id) VALUES (?, ?, ?, ?, ?, ?)";
 
         KeyHolder keyHolder = new GeneratedKeyHolder();
-        jdbcClient.sql(sql).params(supplierId, purchaseOrderId, totalAmount, memo, receivedAt).update(keyHolder, "inbound_id");
+        jdbcClient.sql(sql).params(supplierId, purchaseOrderId, totalAmount, memo, receivedAt, requestId).update(keyHolder, "inbound_id");
         return keyHolder.getKey().longValue();
+    }
+
+    public record RequestedInbound(Long inboundId, Long purchaseOrderId) {
+    }
+
+    // [목적] 이 요청 번호로 이미 만든 입고 (같은 요청이 또 왔을 때 첫 결과를 돌려주려고)
+    //  FOR SHARE: 잠금 읽기는 항상 최신 커밋을 봄. 그냥 SELECT 는 트랜잭션 처음 스냅숏을 봐서 방금 커밋된 첫 요청의 줄을 못 볼 수 있음
+    public Optional<RequestedInbound> findByRequestId(String requestId){
+        String sql = "SELECT inbound_id, purchase_order_id FROM " + TenantContext.table("inbound") + " WHERE request_id = ? FOR SHARE";
+        return jdbcClient.sql(sql).param(requestId)
+                .query((rs, n) -> new RequestedInbound(rs.getLong("inbound_id"), rs.getObject("purchase_order_id", Long.class))).optional();
     }
 
     public void saveItem(Long inboundId, Long ingredientId, long quantity, long amount, Long purchaseOrderItemId){
