@@ -34,6 +34,7 @@ import random
 import re
 import sys
 from datetime import datetime, timedelta
+from zoneinfo import ZoneInfo
 
 try:
     import pymysql
@@ -129,12 +130,14 @@ def pick_templates(cur, count, radius_km, seed):
     return random.Random(seed).sample(near, count)
 
 
-def pick_demo_templates(cur, radius_km, seed):
-    # 배송지마다 그 근처(0.4~2.5km) 가게의 주문을 하나씩 복사. 가게는 되도록 겹치지 않게, 같은 --seed 면 같은 가게
+def pick_demo_templates(cur, radius_km, seed, count):
+    # 시연 녹화용: 로봇 중심(명학역)에서 가까운 배송지 count 곳 → 배송지마다 가장 가까운 가게(1km 이상, 지도에서 잘 보이게)의 주문을 복사
     #   복사할 주문: 접수 이후 상태(취소·거절·결제 전 제외) 중 가게별 가장 오래된 것 → 메뉴·금액이 실제 주문과 같음
-    #   근처 가게가 모자라면 이미 쓴 가게도 다시 씀 (배송지 10곳이 모두 다르게 보이는 게 목적)
-    lats = [p[1] for p in DEMO_DROPOFFS]
-    lngs = [p[2] for p in DEMO_DROPOFFS]
+    #   가게는 되도록 겹치지 않게 (모자라면 다시 씀)
+    lat0, lng0 = CENTER
+    dropoffs = sorted(DEMO_DROPOFFS, key=lambda p: km(lat0, lng0, p[1], p[2]))[:max(1, count)]
+    lats = [p[1] for p in dropoffs]
+    lngs = [p[2] for p in dropoffs]
     pad = 3.0 / 111.0
     cur.execute("SELECT MIN(o.order_id) AS order_id, o.store_id, s.lat, s.lng FROM orders o "
                 "JOIN store s ON s.store_id = o.store_id "
@@ -145,20 +148,19 @@ def pick_demo_templates(cur, radius_km, seed):
                 "GROUP BY o.store_id, s.lat, s.lng ORDER BY o.store_id",
                 (KEY_PREFIX + "%", min(lats) - pad, max(lats) + pad, min(lngs) - pad * 1.3, max(lngs) + pad * 1.3))
     stores = cur.fetchall()
-    print(f"  배송지 주변 후보 가게 {len(stores)}곳")
-    rnd = random.Random(seed)
+    print(f"  배송지 {len(dropoffs)}곳, 주변 후보 가게 {len(stores)}곳")
     used = set()
     templates = []
-    for label, lat, lng in DEMO_DROPOFFS:
-        near = [r for r in stores if 0.4 <= km(lat, lng, float(r["lat"]), float(r["lng"])) <= 2.5]
-        if not near:   # 2.5km 안에 없으면 3.5km 까지
-            near = [r for r in stores if 0.4 <= km(lat, lng, float(r["lat"]), float(r["lng"])) <= 3.5]
+    for label, lat, lng in dropoffs:
+        near = sorted((r for r in stores if 1.0 <= km(lat, lng, float(r["lat"]), float(r["lng"])) <= 3.5),
+                      key=lambda r: km(lat, lng, float(r["lat"]), float(r["lng"])))
         if not near:
             print(f"  건너뜀: {label} 근처 3.5km 안에 주문 이력이 있는 가게가 없음")
             continue
         fresh = [r for r in near if r["store_id"] not in used]
-        store = rnd.choice(fresh or near)
+        store = (fresh or near)[0]
         used.add(store["store_id"])
+        print(f"  {label} ← 가게 {store['store_id']} ({km(lat, lng, float(store['lat']), float(store['lng'])):.1f}km)")
         templates.append({**store, "dropoff": (label, lat, lng)})
     if not templates:
         sys.exit("배송지 근처에 쓸 수 있는 가게가 없습니다. 주문 이력이 있는 가게가 있는지 확인하세요.")
@@ -169,8 +171,10 @@ def create_deliveries(cur, templates):
     order_cols = columns(cur, "orders")
     item_cols = [c for c in columns(cur, "order_item") if c != "order_item_id"]
     insert_cols = [c for c in order_cols if c != "order_id"]
-    run = datetime.now().strftime("%Y%m%d%H%M%S")
-    base = datetime.now().replace(microsecond=0) - timedelta(seconds=len(templates) + 5)
+    # 서버(게이트웨이)는 UTC 라서 한국 시간으로 맞춤 → DB 시각은 서버들이 쓰는 한국 시간과 같아야 대기 시간·매출 시각이 안 틀어짐
+    now = datetime.now(ZoneInfo("Asia/Seoul")).replace(tzinfo=None, microsecond=0)
+    run = now.strftime("%Y%m%d%H%M%S")
+    base = now - timedelta(seconds=len(templates) + 5)
 
     for n, t in enumerate(templates, start=1):
         cur.execute("SELECT * FROM orders WHERE order_id = %s", (t["order_id"],))
@@ -236,7 +240,7 @@ def main():
     ap.add_argument("--user", default="ddip")
     ap.add_argument("--password", default="ddip")
     ap.add_argument("--database", default="ddip")
-    ap.add_argument("--count", type=int, default=10, help="한꺼번에 만들 배달 수 (기본 10)")
+    ap.add_argument("--count", type=int, default=None, help="한꺼번에 만들 배달 수 (기본 10, --demo 는 4)")
     ap.add_argument("--radius", type=float, default=2.0, help="로봇 중심에서 가게까지 최대 km (기본 2.0)")
     ap.add_argument("--seed", type=int, default=39, help="같은 값이면 같은 가게·배달지 (기본 39)")
     ap.add_argument("--cleanup", action="store_true", help="안 끝난 시나리오 배달 정리 + 로봇 리셋만")
@@ -268,7 +272,7 @@ def main():
         if active_count(cur) > 0:
             sys.exit("진행 중인 배달이 있습니다. 끝날 때까지 기다리거나 --cleanup 을 먼저 실행하세요.")
         if a.demo:
-            templates = pick_demo_templates(cur, a.radius, a.seed)
+            templates = pick_demo_templates(cur, a.radius, a.seed, a.count or 4)
         else:
             templates = pick_templates(cur, a.count, a.radius, a.seed)
         if not a.keep_robots:

@@ -14,8 +14,8 @@ import lombok.NoArgsConstructor;
 @AllArgsConstructor
 public class ChurnOverviewResponse {
     private ChurnRunResponse run;             // 아직 한 번도 안 돌렸으면 null
-    private long highRisk;                    // 확률 0.7 이상
-    private long mediumRisk;                  // 0.4 이상 0.7 미만
+    private long highRisk;                    // 확률 0.8 이상 0.9 미만 (위험)
+    private long mediumRisk;                  // 0.6 이상 0.8 미만 (주의). 0.9 이상은 이미 떠난 고객으로 보고 뺌
     private List<ChurnCustomerResponse> customers;
 
     public static ChurnOverviewResponse empty() {

@@ -39,8 +39,10 @@ import lombok.extern.slf4j.Slf4j;
 public class ChurnService {
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-    public static final double HIGH_RISK = 0.7;
-    public static final double MEDIUM_RISK = 0.4;
+    // 위험 구간 (DUDU-136·140): 주의 60~80%, 위험 80~90%. 90% 이상은 이미 떠난 것과 같아 목록·집계에서 뺌
+    public static final double HIGH_RISK = 0.8;
+    public static final double MEDIUM_RISK = 0.6;
+    public static final double GONE = 0.9;
     private static final int MAX_LIMIT = 200;
     private static final DateTimeFormatter RUN_KEY = DateTimeFormatter.ofPattern("yyyyMMdd-HHmmss");
 
@@ -51,6 +53,7 @@ public class ChurnService {
     private final int windowDays;    // 특징을 모으는 기간
     private final int horizonDays;   // 이탈로 보는 주문 없는 기간
     private final int minTrainRows;
+    private final int activeDays;    // 마지막 접속이 이 안인 고객만 (DUDU-136)
 
     // 매일 07시 실행과 관리자 버튼이 겹치지 않게 (서버 한 대 기준. 여러 대면 DB 락으로)
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -59,7 +62,8 @@ public class ChurnService {
             ChurnMlClient churnMlClient, MlDataStore mlDataStore,
             @Value("${ddip.churn.window-days:60}") int windowDays,
             @Value("${ddip.churn.horizon-days:30}") int horizonDays,
-            @Value("${ddip.churn.min-train-rows:50}") int minTrainRows) {
+            @Value("${ddip.churn.min-train-rows:50}") int minTrainRows,
+            @Value("${ddip.churn.active-days:30}") int activeDays) {
         this.churnFeatureRepository = churnFeatureRepository;
         this.churnRepository = churnRepository;
         this.churnMlClient = churnMlClient;
@@ -67,6 +71,7 @@ public class ChurnService {
         this.windowDays = windowDays;
         this.horizonDays = horizonDays;
         this.minTrainRows = minTrainRows;
+        this.activeDays = activeDays;
     }
 
     // 학습·예측 한 번. triggerType: SCHEDULED(매일 07시) / MANUAL(관리자 버튼)
@@ -77,9 +82,9 @@ public class ChurnService {
         try {
             LocalDateTime now = LocalDateTime.now(KST);
             LocalDateTime trainEnd = now.minusDays(horizonDays);
-            Map<Long, Map<String, Object>> trainFeatures = churnFeatureRepository.features(trainEnd.minusDays(windowDays), trainEnd);
+            Map<Long, Map<String, Object>> trainFeatures = churnFeatureRepository.features(trainEnd.minusDays(windowDays), trainEnd, activeDays);
             Set<Long> ordered = churnFeatureRepository.orderedUsers(trainEnd, now);
-            Map<Long, Map<String, Object>> predictFeatures = churnFeatureRepository.features(now.minusDays(windowDays), now);
+            Map<Long, Map<String, Object>> predictFeatures = churnFeatureRepository.features(now.minusDays(windowDays), now, activeDays);
             if (trainFeatures.size() < minTrainRows || predictFeatures.isEmpty()) {
                 throw new BusinessException(OwnerErrorCode.CHURN_NOT_ENOUGH_DATA);
             }
@@ -120,14 +125,14 @@ public class ChurnService {
             return ChurnOverviewResponse.empty();
         }
         ChurnRepository.Run run = latest.get();
-        long high = churnRepository.countAtLeast(run.runId(), HIGH_RISK);
-        long mediumOrMore = churnRepository.countAtLeast(run.runId(), MEDIUM_RISK);
-        List<ChurnCustomerResponse> customers = churnRepository.topCustomers(run.runId(),
+        long high = churnRepository.countBetween(run.runId(), HIGH_RISK, GONE);
+        long medium = churnRepository.countBetween(run.runId(), MEDIUM_RISK, HIGH_RISK);
+        List<ChurnCustomerResponse> customers = churnRepository.topCustomers(run.runId(), MEDIUM_RISK, GONE,
                 Math.max(1, Math.min(limit, MAX_LIMIT)));
         return ChurnOverviewResponse.builder()
                 .run(toResponse(run))
                 .highRisk(high)
-                .mediumRisk(mediumOrMore - high)
+                .mediumRisk(medium)
                 .customers(customers)
                 .build();
     }
@@ -138,7 +143,7 @@ public class ChurnService {
     }
 
     public long highRiskCount(long runId) {
-        return churnRepository.countAtLeast(runId, HIGH_RISK);
+        return churnRepository.countBetween(runId, HIGH_RISK, GONE);
     }
 
     private void upload(String key, String csv) {
