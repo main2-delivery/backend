@@ -16,10 +16,10 @@ import java.util.List;
 @AllArgsConstructor
 public class OwnerOrderTodaySummaryDto {
     private LocalDate date;
-    private long orderCount;        // 오늘 들어온 주문 (결제 대기·결제 만료 제외)
+    private long orderCount;        // 접수 이후 주문 수 (접수 대기·취소·거절 제외, 매출 리포트와 같음)
     private long deliveredCount;    // 배달 완료 건수
     private long salesAmount;       // 접수 이후 주문의 메뉴 금액 합계 (배달팁·쿠폰 할인 전)
-    private long inProgressCount;   // 진행 중(접수 대기~배달 중) 건수. 접수 대기만 매출에서 빠짐
+    private long inProgressCount;   // 진행 중(접수~배달 중) 건수
     private long inProgressAmount;  // 진행 중 주문의 메뉴 금액 합계
     private long canceledCount;     // 고객 취소
     private long rejectedCount;     // 점주 거절

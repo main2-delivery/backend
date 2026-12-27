@@ -40,15 +40,15 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
                                @Param("start") LocalDateTime start,
                                @Param("end") LocalDateTime end);
 
-    // 기간 안 시간대별 주문 수 → [시(0~23), 주문 수]. 결제가 안 끝난 주문(excluded)은 세지 않음 (DUDU-87)
+    // 기간 안 시간대별 주문 수 → [시(0~23), 주문 수]. statuses = 매출로 세는 상태 (SalesStatuses.COUNTED)
     @Query("select extract(hour from o.createdAt), count(o) from OrderEntity o"
             + " where o.store.id = :storeId and o.createdAt >= :start and o.createdAt < :end"
-            + " and o.status not in :excluded"
+            + " and o.status in :statuses"
             + " group by extract(hour from o.createdAt)")
     List<Object[]> countByHour(@Param("storeId") Long storeId,
                                @Param("start") LocalDateTime start,
                                @Param("end") LocalDateTime end,
-                               @Param("excluded") Collection<OrderStatus> excluded);
+                               @Param("statuses") Collection<OrderStatus> statuses);
 
     // 매출 리포트 (DUDU-94): 날짜별 주문 수·매출 → [날짜, 주문 수, 메뉴 금액 합계]
     // statuses = 매출로 세는 상태 (SalesStatuses.COUNTED). 인덱스 idx_orders_store_status(store_id, status, created_at) 사용

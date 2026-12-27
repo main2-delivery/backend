@@ -120,15 +120,17 @@ class OwnerSalesReportDbTest {
                         + " where store_id = ? and status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED') and created_at >= ? and created_at < ?",
                 Long.class, storeId, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
         Long count = jdbcTemplate.queryForObject(
-                "select count(*) from orders where store_id = ? and status not in ('PAYMENT_PENDING', 'PAYMENT_EXPIRED')"
+                "select count(*) from orders where store_id = ? and status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED')"
                         + " and created_at >= ? and created_at < ?",
                 Long.class, storeId, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
         assertThat(summary.getSalesAmount()).isEqualTo(sales);
         assertThat(summary.getOrderCount()).isEqualTo(count);
         assertThat(summary.getSettlement()).isNotNull();
 
-        // 오늘 요약과 매출 리포트의 오늘 매출·예상 입금액이 같아야 한다
+        // 오늘 요약과 매출 리포트의 오늘 주문 수·매출·예상 입금액이 같아야 한다
         SalesReportDto report = ownerSalesReportService.getReport(ownerId, storeId, "day", today, today);
+        assertThat(report.getTotalOrderCount()).isEqualTo(summary.getOrderCount());
+        assertThat(summary.getHourly().stream().mapToLong(hour -> hour.getCount()).sum()).isEqualTo(summary.getOrderCount());
         assertThat(report.getTotalSalesAmount()).isEqualTo(summary.getSalesAmount());
         assertThat(report.getSettlement().getExpectedPayout()).isEqualTo(summary.getSettlement().getExpectedPayout());
     }
