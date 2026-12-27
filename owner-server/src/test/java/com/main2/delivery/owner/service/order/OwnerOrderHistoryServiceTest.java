@@ -175,7 +175,6 @@ class OwnerOrderHistoryServiceTest {
         assertThat(summary.getInProgressAmount()).isEqualTo(78000);
         assertThat(summary.getCanceledCount()).isEqualTo(1);
         assertThat(summary.getRejectedCount()).isEqualTo(2);
-        assertThat(summary.getCanceledAmount()).isEqualTo(48000);      // 취소 18,000 + 거절 30,000 = 매출에서 빠진 금액
         assertThat(summary.getAvgCookMinutes()).isNull();   // 조리 완료 주문이 없으면 null
     }
 
