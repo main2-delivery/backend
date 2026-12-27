@@ -16,6 +16,7 @@ import com.main2.delivery.core.entity.RobotStatus;
 import com.main2.delivery.delivery.repository.DeliveryRepository;
 import com.main2.delivery.delivery.repository.RobotRepository;
 import com.main2.delivery.delivery.robot.CommandResult;
+import com.main2.delivery.delivery.robot.RobotBattery;
 import com.main2.delivery.delivery.robot.RobotCommander;
 import com.main2.delivery.delivery.service.DeliveryService;
 import com.main2.delivery.delivery.service.DispatchAttemptService;
@@ -48,6 +49,7 @@ public class DispatchScheduler {
     private final DispatchAttemptService dispatchAttemptService;
     private final RobotService robotService;
     private final WeatherSettings weatherSettings;
+    private final RobotBattery robotBattery;
 
     @Scheduled(fixedDelayString = "${ddip.delivery.dispatch-interval-ms}")
     public void dispatch() {
@@ -63,7 +65,13 @@ public class DispatchScheduler {
         dispatchExclusions.clearExpired();
 
         // 이번 주기에 쓸 수 있는 로봇 목록. 배정·고장 때마다 빼서 한 로봇을 두 번 고르지 않게
+        // 대기 로봇 + 거점에서 충전 중인데 배터리가 충분한 로봇 (DUDU-137, 항상 복귀일 때)
         List<RobotEntity> idleRobots = new ArrayList<>(robotRepository.findByStatus(RobotStatus.IDLE));
+        for (RobotEntity charging : robotRepository.findByStatus(RobotStatus.CHARGING)) {
+            if (robotBattery.dispatchableWhileCharging(charging)) {
+                idleRobots.add(charging);
+            }
+        }
 
         for (int round = 1; round <= MAX_ROUNDS; round++) {
             if (pending.isEmpty()) {

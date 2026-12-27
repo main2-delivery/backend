@@ -77,6 +77,6 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
                                  @Param("start") LocalDateTime start,
                                  @Param("end") LocalDateTime end);
 
-    // 시연 배속 바꾸기 전 확인 (DUDU-58): 조리 중(접수·조리) 주문이 하나라도 있나
-    boolean existsByStatusIn(Collection<OrderStatus> statuses);
+    // 시연 배속 바꾸기 전 확인 (DUDU-58): 최근에 접수한 조리 중(접수·조리) 주문이 하나라도 있나 (DUDU-137: 오래 방치된 주문은 빼고)
+    boolean existsByStatusInAndAcceptedAtAfter(Collection<OrderStatus> statuses, LocalDateTime acceptedAfter);
 }
