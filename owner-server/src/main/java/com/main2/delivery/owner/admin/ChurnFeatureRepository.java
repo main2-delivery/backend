@@ -23,6 +23,7 @@ import lombok.RequiredArgsConstructor;
 public class ChurnFeatureRepository {
 
     // 기간 안 행동이 하나라도 있는 고객만 나옴 (기간 내내 아무것도 안 한 고객은 이미 떠난 고객이라 대상에서 빠짐)
+    // + 마지막 접속이 activeDays 안인 고객만 (DUDU-136): 30일 넘게 안 들어온 고객은 이미 떠난 고객 → 확률 100%로 목록을 채우지 않게
     private static final String FEATURES_SQL = "SELECT user_id, "
             + "SUM(activity_type = 'ORDER_CREATE') AS orders, "
             + "SUM(activity_type = 'ORDER_CREATE' AND occurred_at >= ?) AS orders_recent14, "
@@ -48,14 +49,16 @@ public class ChurnFeatureRepository {
             + "SUM(activity_type = 'PAYMENT_FAIL') AS payment_fail, "
             + "SUM(activity_type = 'ADDRESS_DELETE') AS address_delete, "
             + "SUM(activity_type = 'NOTIFICATION_SETTING_CHANGE') AS notification_change "
-            + "FROM user_activity_log WHERE occurred_at >= ? AND occurred_at < ? GROUP BY user_id";
+            + "FROM user_activity_log WHERE occurred_at >= ? AND occurred_at < ? GROUP BY user_id "
+            + "HAVING MAX(occurred_at) >= ?";
 
     private static final int RECENT_DAYS = 14;
 
     private final JdbcTemplate jdbcTemplate;
 
     // 고객 id → {특징 이름: 값}. 값은 정수 칸이면 long, 날 수 칸이면 double
-    public Map<Long, Map<String, Object>> features(LocalDateTime start, LocalDateTime end) {
+    // activeDays: end 기준 마지막 접속이 이 안인 고객만 (학습 시점·예측 시점 같은 기준)
+    public Map<Long, Map<String, Object>> features(LocalDateTime start, LocalDateTime end, int activeDays) {
         long windowDays = Duration.between(start, end).toDays();
         LocalDateTime recentStart = end.minusDays(RECENT_DAYS);
         Map<Long, Map<String, Object>> result = new LinkedHashMap<>();
@@ -73,7 +76,7 @@ public class ChurnFeatureRepository {
             result.put(rs.getLong("user_id"), row);
         };
         jdbcTemplate.query(FEATURES_SQL, handler,
-                recentStart, end, windowDays, end, recentStart, start, end);
+                recentStart, end, windowDays, end, recentStart, start, end, end.minusDays(activeDays));
         return result;
     }
 
