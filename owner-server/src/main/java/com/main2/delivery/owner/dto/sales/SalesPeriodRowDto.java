@@ -16,6 +16,6 @@ public class SalesPeriodRowDto {
     private LocalDate periodStart;      // 칸의 첫날 (주 = 월요일, 월 = 1일. 조회 시작일보다 앞이면 조회 시작일)
     private LocalDate periodEnd;        // 칸의 마지막 날 (조회 종료일을 넘지 않음)
     private long orderCount;            // 배달 완료 주문 수
-    private long salesAmount;           // 매출 (배달 완료 주문의 메뉴 금액)
+    private long salesAmount;           // 매출 (접수 이후 주문의 메뉴 금액)
     private long averageOrderAmount;    // 객단가 = 매출 ÷ 주문 수 (주문이 없으면 0)
 }

@@ -49,11 +49,8 @@ public class OwnerOrderHistoryService {
     private static final int MAX_PERIOD_DAYS = 31;
     private static final int MAX_PAGE_SIZE = 50;
     private static final int POPULAR_MENU_COUNT = 5;
-    // 오늘 요약 매출 기준 (12-27 변경): 접수 이후 주문(접수~배달 완료)의 메뉴 금액 — 인기 메뉴 금액과 같은 기준
-    //   (이전: 배달 완료만, DUDU-87). 취소·거절·접수 대기는 매출 아님. 기간 매출 리포트는 그대로 배달 완료 기준
-    private static final Set<OrderStatus> ACCEPTED_AFTER = EnumSet.of(
-            OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING, OrderStatus.DELIVERED);
-    // 진행 중: 아직 매출은 아니지만 "진행 중 n건 · ○원"으로 따로 보여 줌
+    // 매출·인기 메뉴 기준은 SalesStatuses.COUNTED (매출 리포트와 같음)
+    // 진행 중: 아직 배달이 끝나지 않은 주문 (접수 대기 포함)
     private static final Set<OrderStatus> IN_PROGRESS = EnumSet.of(
             OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING);
     // 결제가 안 끝난 주문: 주문 수에도 넣지 않음
@@ -132,7 +129,7 @@ public class OwnerOrderHistoryService {
         hourly.sort(Comparator.comparingInt(OwnerOrderHourlyDto::getHour));
 
         List<OwnerPopularMenuDto> popularMenus = new ArrayList<>();
-        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, start, end, ACCEPTED_AFTER);
+        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, start, end, SalesStatuses.COUNTED);
         menuRows.stream().limit(POPULAR_MENU_COUNT).forEach(row -> popularMenus.add(OwnerPopularMenuDto.from(row)));
 
         return OwnerOrderTodaySummaryDto.builder()
@@ -168,7 +165,7 @@ public class OwnerOrderHistoryService {
                 continue;
             }
             orderCount += count;
-            if (ACCEPTED_AFTER.contains(rowStatus)) {
+            if (SalesStatuses.COUNTED.contains(rowStatus)) {
                 salesAmount += amount;
             }
             if (rowStatus == OrderStatus.DELIVERED) {

@@ -2,13 +2,13 @@ package com.main2.delivery.owner.service.sales;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.ErrorCode;
-import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.owner.dto.sales.SalesHourDto;
 import com.main2.delivery.owner.dto.sales.SalesMenuDto;
 import com.main2.delivery.owner.dto.sales.SalesReportDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.order.SalesStatuses;
 import com.main2.delivery.owner.service.order.SettlementEstimator;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import org.junit.jupiter.api.DisplayName;
@@ -53,7 +53,7 @@ class OwnerSalesReportServiceTest {
     }
 
     private void givenDaily(Object[]... rows) {
-        given(orderRepository.sumSalesByDate(eq(STORE_ID), eq(OrderStatus.DELIVERED), any(), any()))
+        given(orderRepository.sumSalesByDate(eq(STORE_ID), eq(SalesStatuses.COUNTED), any(), any()))
                 .willReturn(List.of(rows));
     }
 
@@ -128,7 +128,7 @@ class OwnerSalesReportServiceTest {
         assertThat(report.getFrom()).isEqualTo(LocalDate.of(2026, 11, 14));
         assertThat(report.getTo()).isEqualTo(LocalDate.of(2026, 12, 13));
         assertThat(report.getRows()).hasSize(30);
-        verify(orderRepository).sumSalesByDate(STORE_ID, OrderStatus.DELIVERED,
+        verify(orderRepository).sumSalesByDate(STORE_ID, SalesStatuses.COUNTED,
                 LocalDateTime.of(2026, 11, 14, 0, 0), LocalDateTime.of(2026, 12, 14, 0, 0));
     }
 
@@ -158,7 +158,7 @@ class OwnerSalesReportServiceTest {
     @Test
     @DisplayName("메뉴별: 배달 완료 주문만, 많이 팔린 순으로 limit 개까지 순위를 붙인다. limit 이 1~50 밖이면 400")
     void menus() {
-        given(orderItemRepository.sumByMenu(eq(STORE_ID), any(), any(), eq(List.of(OrderStatus.DELIVERED))))
+        given(orderItemRepository.sumByMenu(eq(STORE_ID), any(), any(), eq(SalesStatuses.COUNTED)))
                 .willReturn(List.of(new Object[]{"후라이드", 9L, 162000L}, new Object[]{"양념", 6L, 114000L},
                         new Object[]{"치즈볼", 5L, 25000L}));
 
@@ -176,7 +176,7 @@ class OwnerSalesReportServiceTest {
     @Test
     @DisplayName("시간대별: 0~23시 24칸을 모두 주고, 주문이 없는 시간은 0")
     void hours() {
-        given(orderRepository.sumSalesByHour(eq(STORE_ID), eq(OrderStatus.DELIVERED), any(), any()))
+        given(orderRepository.sumSalesByHour(eq(STORE_ID), eq(SalesStatuses.COUNTED), any(), any()))
                 .willReturn(List.of(new Object[]{12, 9L, 180000L}, new Object[]{18, 4L, 76000L}));
 
         List<SalesHourDto> hours = service.getHours(OWNER_ID, STORE_ID, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 7));
