@@ -155,7 +155,7 @@ class OwnerOrderHistoryServiceTest {
     }
 
     @Test
-    @DisplayName("오늘 요약: 매출은 배달 완료 주문의 메뉴 금액만, 진행 중은 따로, 취소·거절은 건수만 센다")
+    @DisplayName("오늘 요약: 주문 수·매출은 접수 이후 주문(접수~배달 완료)만, 접수 대기·취소·거절은 빠진다")
     void todaySummary() {
         given(orderRepository.sumByStatus(eq(STORE_ID), any(), any())).willReturn(List.of(
                 new Object[]{OrderStatus.PENDING, 1L, 15000L},
@@ -168,11 +168,11 @@ class OwnerOrderHistoryServiceTest {
         OwnerOrderTodaySummaryDto summary = service.getTodaySummary(OWNER_ID, STORE_ID);
 
         verify(storeOwnershipChecker).checkMyStore(OWNER_ID, STORE_ID);
-        assertThat(summary.getOrderCount()).isEqualTo(15);
+        assertThat(summary.getOrderCount()).isEqualTo(11);              // 접수 2 + 배달 중 1 + 배달 완료 8
         assertThat(summary.getDeliveredCount()).isEqualTo(8);
-        assertThat(summary.getSalesAmount()).isEqualTo(120000);        // 배달 완료만
-        assertThat(summary.getInProgressCount()).isEqualTo(4);          // 대기 1 + 접수 2 + 배달 중 1
-        assertThat(summary.getInProgressAmount()).isEqualTo(78000);
+        assertThat(summary.getSalesAmount()).isEqualTo(183000);        // 접수 40,000 + 배달 중 23,000 + 배달 완료 120,000 (대기 15,000 제외)
+        assertThat(summary.getInProgressCount()).isEqualTo(3);          // 접수 2 + 배달 중 1
+        assertThat(summary.getInProgressAmount()).isEqualTo(63000);
         assertThat(summary.getCanceledCount()).isEqualTo(1);
         assertThat(summary.getRejectedCount()).isEqualTo(2);
         assertThat(summary.getAvgCookMinutes()).isNull();   // 조리 완료 주문이 없으면 null
@@ -235,7 +235,7 @@ class OwnerOrderHistoryServiceTest {
                 .willReturn(List.<Object[]>of(new Object[]{OrderStatus.DELIVERED, 3L, 60000L}));
         given(orderRepository.sumByStatus(STORE_ID, todayStart.minusDays(1), now.minusDays(1)))
                 .willReturn(List.<Object[]>of(new Object[]{OrderStatus.DELIVERED, 2L, 45000L}));
-        given(orderRepository.countByHour(eq(STORE_ID), eq(todayStart), eq(todayStart.plusDays(1)), any()))
+        given(orderRepository.countByHour(eq(STORE_ID), eq(todayStart), eq(todayStart.plusDays(1)), eq(SalesStatuses.COUNTED)))
                 .willReturn(List.of(new Object[]{13, 2L}, new Object[]{11, 1L}));
         given(orderItemRepository.sumByMenu(eq(STORE_ID), eq(todayStart), eq(todayStart.plusDays(1)), any()))
                 .willReturn(List.of(new Object[]{"A", 9L, 90000L}, new Object[]{"B", 8L, 1L}, new Object[]{"C", 7L, 1L},

@@ -57,7 +57,7 @@ class OwnerSalesReportDbTest {
 
         Map<String, Object> total = jdbcTemplate.queryForMap(
                 "select count(*) as cnt, coalesce(sum(menu_amount), 0) as amount from orders"
-                        + " where store_id = ? and status = 'DELIVERED' and created_at >= ? and created_at < ?",
+                        + " where store_id = ? and status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED') and created_at >= ? and created_at < ?",
                 storeId, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
         assertThat(report.getTotalOrderCount()).isEqualTo(((Number) total.get("cnt")).longValue());
         assertThat(report.getTotalSalesAmount()).isEqualTo(((Number) total.get("amount")).longValue());
@@ -66,7 +66,7 @@ class OwnerSalesReportDbTest {
         for (SalesPeriodRowDto row : report.getRows()) {
             Long amount = jdbcTemplate.queryForObject(
                     "select coalesce(sum(menu_amount), 0) from orders"
-                            + " where store_id = ? and status = 'DELIVERED' and created_at >= ? and created_at < ?",
+                            + " where store_id = ? and status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED') and created_at >= ? and created_at < ?",
                     Long.class, storeId, row.getPeriodStart().atStartOfDay(), row.getPeriodEnd().plusDays(1).atStartOfDay());
             assertThat(row.getSalesAmount()).isEqualTo(amount);
         }
@@ -95,7 +95,7 @@ class OwnerSalesReportDbTest {
 
         Map<String, Object> top = jdbcTemplate.queryForMap(
                 "select sum(i.quantity) as qty from order_item i join orders o on o.order_id = i.order_id"
-                        + " where o.store_id = ? and o.status = 'DELIVERED' and o.created_at >= ? and o.created_at < ?"
+                        + " where o.store_id = ? and o.status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED') and o.created_at >= ? and o.created_at < ?"
                         + " group by i.menu_name order by sum(i.quantity) desc limit 1",
                 storeId, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
         assertThat(menus).isNotEmpty();
@@ -103,7 +103,7 @@ class OwnerSalesReportDbTest {
 
         Long total = jdbcTemplate.queryForObject(
                 "select coalesce(sum(menu_amount), 0) from orders"
-                        + " where store_id = ? and status = 'DELIVERED' and created_at >= ? and created_at < ?",
+                        + " where store_id = ? and status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED') and created_at >= ? and created_at < ?",
                 Long.class, storeId, from.atStartOfDay(), to.plusDays(1).atStartOfDay());
         assertThat(hours).hasSize(24);
         assertThat(hours.stream().mapToLong(SalesHourDto::getSalesAmount).sum()).isEqualTo(total);
@@ -117,14 +117,21 @@ class OwnerSalesReportDbTest {
         LocalDate today = summary.getDate();
         Long sales = jdbcTemplate.queryForObject(
                 "select coalesce(sum(menu_amount), 0) from orders"
-                        + " where store_id = ? and status = 'DELIVERED' and created_at >= ? and created_at < ?",
+                        + " where store_id = ? and status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED') and created_at >= ? and created_at < ?",
                 Long.class, storeId, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
         Long count = jdbcTemplate.queryForObject(
-                "select count(*) from orders where store_id = ? and status not in ('PAYMENT_PENDING', 'PAYMENT_EXPIRED')"
+                "select count(*) from orders where store_id = ? and status in ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED')"
                         + " and created_at >= ? and created_at < ?",
                 Long.class, storeId, today.atStartOfDay(), today.plusDays(1).atStartOfDay());
         assertThat(summary.getSalesAmount()).isEqualTo(sales);
         assertThat(summary.getOrderCount()).isEqualTo(count);
         assertThat(summary.getSettlement()).isNotNull();
+
+        // 오늘 요약과 매출 리포트의 오늘 주문 수·매출·예상 입금액이 같아야 한다
+        SalesReportDto report = ownerSalesReportService.getReport(ownerId, storeId, "day", today, today);
+        assertThat(report.getTotalOrderCount()).isEqualTo(summary.getOrderCount());
+        assertThat(summary.getHourly().stream().mapToLong(hour -> hour.getCount()).sum()).isEqualTo(summary.getOrderCount());
+        assertThat(report.getTotalSalesAmount()).isEqualTo(summary.getSalesAmount());
+        assertThat(report.getSettlement().getExpectedPayout()).isEqualTo(summary.getSettlement().getExpectedPayout());
     }
 }
