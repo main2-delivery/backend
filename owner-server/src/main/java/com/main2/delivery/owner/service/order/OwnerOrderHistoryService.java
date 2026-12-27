@@ -49,15 +49,10 @@ public class OwnerOrderHistoryService {
     private static final int MAX_PERIOD_DAYS = 31;
     private static final int MAX_PAGE_SIZE = 50;
     private static final int POPULAR_MENU_COUNT = 5;
-    // 매출 기준 (DUDU-87, 12-11 팀 확정): 배달 완료(DELIVERED) 주문의 메뉴 금액만 매출
-    // 인기 메뉴용: 접수 이후 주문 (매출이 아니라 "많이 주문된 메뉴"라서 진행 중 주문도 포함)
-    private static final Set<OrderStatus> ACCEPTED_AFTER = EnumSet.of(
-            OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING, OrderStatus.DELIVERED);
-    // 진행 중: 아직 매출은 아니지만 "진행 중 n건 · ○원"으로 따로 보여 줌
+    // 주문 수·매출·시간대별·인기 메뉴 기준은 SalesStatuses.COUNTED (매출 리포트와 같음)
+    // 진행 중: 접수했고 아직 배달이 끝나지 않은 주문 (주문 수에 포함된 건수 중 일부)
     private static final Set<OrderStatus> IN_PROGRESS = EnumSet.of(
-            OrderStatus.PENDING, OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING);
-    // 결제가 안 끝난 주문: 주문 수에도 넣지 않음
-    private static final Set<OrderStatus> UNPAID = EnumSet.of(OrderStatus.PAYMENT_PENDING, OrderStatus.PAYMENT_EXPIRED);
+            OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING);
 
     private final OrderRepository orderRepository;
     private final OrderItemRepository orderItemRepository;
@@ -128,11 +123,11 @@ public class OwnerOrderHistoryService {
         StatusTotals yesterday = sumByStatus(storeId, start.minusDays(1), now.minusDays(1));
 
         List<OwnerOrderHourlyDto> hourly = new ArrayList<>();
-        orderRepository.countByHour(storeId, start, end, UNPAID).forEach(row -> hourly.add(OwnerOrderHourlyDto.from(row)));
+        orderRepository.countByHour(storeId, start, end, SalesStatuses.COUNTED).forEach(row -> hourly.add(OwnerOrderHourlyDto.from(row)));
         hourly.sort(Comparator.comparingInt(OwnerOrderHourlyDto::getHour));
 
         List<OwnerPopularMenuDto> popularMenus = new ArrayList<>();
-        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, start, end, ACCEPTED_AFTER);
+        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, start, end, SalesStatuses.COUNTED);
         menuRows.stream().limit(POPULAR_MENU_COUNT).forEach(row -> popularMenus.add(OwnerPopularMenuDto.from(row)));
 
         return OwnerOrderTodaySummaryDto.builder()
@@ -155,8 +150,8 @@ public class OwnerOrderHistoryService {
     }
 
     // 기간 상태별 합계를 매출 기준대로 나눠 담는다
-    // - 결제 대기·결제 만료: 어디에도 넣지 않음 (주문 수에서도 제외)
-    // - 배달 완료: 매출 / 진행 중: 따로 / 취소·거절: 건수만
+    // - 접수 이후(접수~배달 완료): 주문 수·매출. 그중 배달 완료·진행 중 건수는 따로
+    // - 취소·거절: 각 건수만 / 접수 대기·결제 대기·결제 만료: 어디에도 넣지 않음
     private StatusTotals sumByStatus(Long storeId, LocalDateTime start, LocalDateTime end) {
         long orderCount = 0, deliveredCount = 0, salesAmount = 0;
         long inProgressCount = 0, inProgressAmount = 0, canceledCount = 0, rejectedCount = 0;
@@ -164,13 +159,12 @@ public class OwnerOrderHistoryService {
             OrderStatus rowStatus = (OrderStatus) row[0];
             long count = ((Number) row[1]).longValue();
             long amount = row[2] == null ? 0 : ((Number) row[2]).longValue();
-            if (UNPAID.contains(rowStatus)) {
-                continue;
+            if (SalesStatuses.COUNTED.contains(rowStatus)) {
+                orderCount += count;
+                salesAmount += amount;
             }
-            orderCount += count;
             if (rowStatus == OrderStatus.DELIVERED) {
                 deliveredCount += count;
-                salesAmount += amount;
             } else if (IN_PROGRESS.contains(rowStatus)) {
                 inProgressCount += count;
                 inProgressAmount += amount;

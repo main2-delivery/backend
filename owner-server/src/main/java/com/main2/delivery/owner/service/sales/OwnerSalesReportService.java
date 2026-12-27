@@ -1,7 +1,6 @@
 package com.main2.delivery.owner.service.sales;
 
 import com.main2.delivery.common.exception.BusinessException;
-import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.owner.dto.sales.SalesHourDto;
 import com.main2.delivery.owner.dto.sales.SalesMenuDto;
 import com.main2.delivery.owner.dto.sales.SalesPeriodRowDto;
@@ -9,6 +8,7 @@ import com.main2.delivery.owner.dto.sales.SalesReportDto;
 import com.main2.delivery.owner.exception.OwnerErrorCode;
 import com.main2.delivery.owner.repository.order.OrderItemRepository;
 import com.main2.delivery.owner.repository.order.OrderRepository;
+import com.main2.delivery.owner.service.order.SalesStatuses;
 import com.main2.delivery.owner.service.order.SettlementEstimator;
 import com.main2.delivery.owner.service.store.StoreOwnershipChecker;
 import lombok.RequiredArgsConstructor;
@@ -27,7 +27,7 @@ import java.util.List;
 import java.util.Map;
 
 // 매출 리포트 (DUDU-94): 기간별(일·주·월)·메뉴별·시간대별. 읽기 전용
-// 매출 기준은 오늘 요약(DUDU-87)과 같다: 배달 완료(DELIVERED) 주문의 메뉴 금액, 주문 시각(created_at) 기준 한국 시간
+// 매출 기준은 오늘 요약(DUDU-87)과 같다: 접수 이후 주문의 메뉴 금액(SalesStatuses), 주문 시각(created_at) 기준 한국 시간
 // 집계는 DB 의 GROUP BY 로 하고, 서비스는 주·월로 묶기와 빈 칸 채우기만 한다
 @Service
 @RequiredArgsConstructor
@@ -35,7 +35,6 @@ import java.util.Map;
 public class OwnerSalesReportService {
 
     private static final ZoneId KST = ZoneId.of("Asia/Seoul");
-    private static final OrderStatus SALES_STATUS = OrderStatus.DELIVERED;
     private static final int DEFAULT_PERIOD_DAYS = 30;
     private static final int MAX_PERIOD_DAYS = 366;     // 1년까지 (월별 비교용)
     private static final int MAX_MENU_LIMIT = 50;
@@ -69,7 +68,7 @@ public class OwnerSalesReportService {
 
         // DB 가 날짜별로 묶어 준 결과를 날짜 → 합계 지도로
         Map<LocalDate, DailySales> daily = new HashMap<>();
-        for (Object[] row : orderRepository.sumSalesByDate(storeId, SALES_STATUS, period.startAt(), period.endAt())) {
+        for (Object[] row : orderRepository.sumSalesByDate(storeId, SalesStatuses.COUNTED, period.startAt(), period.endAt())) {
             daily.put(toLocalDate(row[0]), new DailySales(((Number) row[1]).longValue(), ((Number) row[2]).longValue()));
         }
 
@@ -100,7 +99,7 @@ public class OwnerSalesReportService {
         }
         Period period = toPeriod(from, to);
         // 쿼리가 많이 팔린 순으로 정렬해 주므로 앞에서부터 limit 개만 순위를 붙여 담는다
-        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, period.startAt(), period.endAt(), List.of(SALES_STATUS));
+        List<Object[]> menuRows = orderItemRepository.sumByMenu(storeId, period.startAt(), period.endAt(), SalesStatuses.COUNTED);
         List<SalesMenuDto> menus = new ArrayList<>();
         for (int i = 0; i < menuRows.size() && i < limit; i++) {
             menus.add(SalesMenuDto.of(i + 1, menuRows.get(i)));
@@ -112,7 +111,7 @@ public class OwnerSalesReportService {
     public List<SalesHourDto> getHours(Long ownerId, Long storeId, LocalDate from, LocalDate to) {
         storeOwnershipChecker.checkMyStore(ownerId, storeId);
         Period period = toPeriod(from, to);
-        return toHours(orderRepository.sumSalesByHour(storeId, SALES_STATUS, period.startAt(), period.endAt()));
+        return toHours(orderRepository.sumSalesByHour(storeId, SalesStatuses.COUNTED, period.startAt(), period.endAt()));
     }
 
     // 하루 합계 지도를 단위(일·주·월) 칸으로 묶는다. 조회 기간의 모든 칸을 날짜 순으로 만들고, 매출이 없는 칸은 0
