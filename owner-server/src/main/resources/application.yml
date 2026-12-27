@@ -97,6 +97,7 @@ ddip:
     window-days: 60     # 특징을 모으는 기간
     horizon-days: 30    # 이 기간 동안 주문이 없으면 이탈
     min-train-rows: 50
+    active-days: 30     # 마지막 접속이 이 안인 고객만 학습·예측 (DUDU-136). 그보다 오래된 고객은 이미 떠난 고객
   ml-data:   # ml-python 과 CSV 주고받는 저장소 (DUDU-130). ml-python 은 DB 에 안 붙음
     store: ${ML_DATA_STORE:local}                         # local = 내 PC 폴더 (개발), s3 = S3 버킷 (배포)
     local-dir: ${ML_DATA_DIR:${user.home}/ddip-ml-data}   # local 일 때. ml-python 의 ML_DATA_DIR 과 같은 폴더
