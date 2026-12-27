@@ -101,8 +101,8 @@ public class ChurnRepository {
         return runs.isEmpty() ? Optional.empty() : Optional.of(runs.get(0));
     }
 
-    // 위험 높은 순 (run_id, probability 인덱스로 정렬 없이)
-    public List<ChurnCustomerResponse> topCustomers(long runId, int limit) {
+    // 위험 높은 순 (run_id, probability 인덱스로 정렬 없이). [from, to) 구간만 (DUDU-140: 60~90%)
+    public List<ChurnCustomerResponse> topCustomers(long runId, double from, double to, int limit) {
         RowMapper<ChurnCustomerResponse> mapper = (rs, rowNum) -> ChurnCustomerResponse.builder()
                 .userId(rs.getLong("user_id"))
                 .nickname(rs.getString("nickname"))
@@ -113,14 +113,15 @@ public class ChurnRepository {
                 .build();
         return jdbcTemplate.query("SELECT p.user_id, u.nickname, p.probability, p.reasons, p.orders, p.days_since_last_order "
                 + "FROM churn_prediction p LEFT JOIN `user` u ON u.user_id = p.user_id "
-                + "WHERE p.run_id = ? ORDER BY p.probability DESC LIMIT ?", mapper, runId, limit);
+                + "WHERE p.run_id = ? AND p.probability >= ? AND p.probability < ? ORDER BY p.probability DESC LIMIT ?",
+                mapper, runId, from, to, limit);
     }
 
-    // 확률 기준 이상인 고객 수
-    public long countAtLeast(long runId, double probability) {
+    // 확률이 [from, to) 인 고객 수
+    public long countBetween(long runId, double from, double to) {
         Long count = jdbcTemplate.queryForObject(
-                "SELECT COUNT(*) FROM churn_prediction WHERE run_id = ? AND probability >= ?",
-                Long.class, runId, probability);
+                "SELECT COUNT(*) FROM churn_prediction WHERE run_id = ? AND probability >= ? AND probability < ?",
+                Long.class, runId, from, to);
         return count == null ? 0 : count;
     }
 
