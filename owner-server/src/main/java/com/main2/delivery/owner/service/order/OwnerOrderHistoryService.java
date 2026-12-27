@@ -49,8 +49,8 @@ public class OwnerOrderHistoryService {
     private static final int MAX_PERIOD_DAYS = 31;
     private static final int MAX_PAGE_SIZE = 50;
     private static final int POPULAR_MENU_COUNT = 5;
-    // 매출 기준 (DUDU-87, 12-11 팀 확정): 배달 완료(DELIVERED) 주문의 메뉴 금액만 매출
-    // 인기 메뉴용: 접수 이후 주문 (매출이 아니라 "많이 주문된 메뉴"라서 진행 중 주문도 포함)
+    // 오늘 요약 매출 기준 (12-27 변경): 접수 이후 주문(접수~배달 완료)의 메뉴 금액 — 인기 메뉴 금액과 같은 기준
+    //   (이전: 배달 완료만, DUDU-87). 취소·거절·접수 대기는 매출 아님. 기간 매출 리포트는 그대로 배달 완료 기준
     private static final Set<OrderStatus> ACCEPTED_AFTER = EnumSet.of(
             OrderStatus.ACCEPTED, OrderStatus.COOKING, OrderStatus.COOKED, OrderStatus.DELIVERING, OrderStatus.DELIVERED);
     // 진행 중: 아직 매출은 아니지만 "진행 중 n건 · ○원"으로 따로 보여 줌
@@ -156,7 +156,7 @@ public class OwnerOrderHistoryService {
 
     // 기간 상태별 합계를 매출 기준대로 나눠 담는다
     // - 결제 대기·결제 만료: 어디에도 넣지 않음 (주문 수에서도 제외)
-    // - 배달 완료: 매출 / 진행 중: 따로 / 취소·거절: 건수만
+    // - 접수 이후(접수~배달 완료): 매출 / 배달 완료 건수 · 진행 중은 따로 / 취소·거절: 건수만
     private StatusTotals sumByStatus(Long storeId, LocalDateTime start, LocalDateTime end) {
         long orderCount = 0, deliveredCount = 0, salesAmount = 0;
         long inProgressCount = 0, inProgressAmount = 0, canceledCount = 0, rejectedCount = 0;
@@ -168,9 +168,11 @@ public class OwnerOrderHistoryService {
                 continue;
             }
             orderCount += count;
+            if (ACCEPTED_AFTER.contains(rowStatus)) {
+                salesAmount += amount;
+            }
             if (rowStatus == OrderStatus.DELIVERED) {
                 deliveredCount += count;
-                salesAmount += amount;
             } else if (IN_PROGRESS.contains(rowStatus)) {
                 inProgressCount += count;
                 inProgressAmount += amount;

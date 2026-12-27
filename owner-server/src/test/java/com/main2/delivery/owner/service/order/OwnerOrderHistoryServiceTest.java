@@ -155,7 +155,7 @@ class OwnerOrderHistoryServiceTest {
     }
 
     @Test
-    @DisplayName("오늘 요약: 매출은 배달 완료 주문의 메뉴 금액만, 진행 중은 따로, 취소·거절은 건수만 센다")
+    @DisplayName("오늘 요약: 매출은 접수 이후 주문(접수~배달 완료)의 메뉴 금액, 접수 대기·취소·거절은 매출 아님")
     void todaySummary() {
         given(orderRepository.sumByStatus(eq(STORE_ID), any(), any())).willReturn(List.of(
                 new Object[]{OrderStatus.PENDING, 1L, 15000L},
@@ -170,7 +170,7 @@ class OwnerOrderHistoryServiceTest {
         verify(storeOwnershipChecker).checkMyStore(OWNER_ID, STORE_ID);
         assertThat(summary.getOrderCount()).isEqualTo(15);
         assertThat(summary.getDeliveredCount()).isEqualTo(8);
-        assertThat(summary.getSalesAmount()).isEqualTo(120000);        // 배달 완료만
+        assertThat(summary.getSalesAmount()).isEqualTo(183000);        // 접수 40,000 + 배달 중 23,000 + 배달 완료 120,000 (대기 15,000 제외)
         assertThat(summary.getInProgressCount()).isEqualTo(4);          // 대기 1 + 접수 2 + 배달 중 1
         assertThat(summary.getInProgressAmount()).isEqualTo(78000);
         assertThat(summary.getCanceledCount()).isEqualTo(1);
