@@ -48,8 +48,9 @@ public class RobotCharger {
         int percentPerTick = (int) Math.max(1, Math.round(percentPerRealTick * robotSpeed.timeScale())); // 정수라 최소 1%
         int charging = robotRepository.chargeAtHub(RobotStatus.CHARGING, percentPerTick);
         int full = robotRepository.finishCharging(RobotStatus.CHARGING, RobotStatus.IDLE);
+        // 항상 복귀(DUDU-137)면 배터리 100 미만인 대기 로봇 전부, 아니면 복귀 기준 밑만
         int returning = robotRepository.sendLowBatteryToHub(RobotStatus.IDLE, RobotStatus.RETURNING,
-                robotBattery.returnPercent());
+                robotBattery.idleReturnThreshold());
         int inPlace = robotRepository.chargeInPlace(RobotStatus.IDLE, percentPerTick);
         if (full > 0 || returning > 0) {
             log.info("충전 완료 {}대 → 대기, 배터리 부족 {}대 → 거점 복귀", full, returning);

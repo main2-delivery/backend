@@ -5,6 +5,10 @@
     python dispatch_scenario.py --count 10      # 로봇 리셋 + 배달 10건
     python dispatch_scenario.py --cleanup       # 이전 시나리오에서 안 끝난 배달 정리 + 로봇 리셋만
     python dispatch_scenario.py --report        # 방식별 결과 비교 출력
+    python dispatch_scenario.py --demo          # 시연 녹화용: 안양역·금정역·범계역 … 역 주변 10곳으로 한꺼번에 배달 (DUDU-137)
+
+배포 DB(RDS)에서 돌릴 때 (게이트웨이에서, 비밀번호는 직접 입력)
+    python3 dispatch_scenario.py --demo --host <RDS 엔드포인트> --port 3306 --ask-password --ssl-ca ~/global-bundle.pem
 
 순서 (배달 서버는 켜 둔 채로, 기본값 localhost:3307 DB ddip 계정 ddip/ddip)
     1. PUT /api/delivery/dispatch/strategy?method=NEAREST
@@ -23,7 +27,9 @@
 """
 
 import argparse
+import getpass
 import math
+import os
 import random
 import re
 import sys
@@ -52,6 +58,21 @@ ROBOT_HOME = {
     "띱-10": (37.3870000, 126.9420000),
 }
 CENTER = (37.3850, 126.9360)
+
+# --demo 배송지 (DUDU-137): 지도에서 동네가 한눈에 보이게 역 주변 주거지로 흩어 둠. 좌표를 바꾸면 배송지가 바뀜
+# (이름, 위도, 경도) - 역에서 주거지 쪽으로 200~300m 옮긴 지점
+DEMO_DROPOFFS = [
+    ("안양역 북쪽 아파트 단지", 37.4040, 126.9210),
+    ("안양역 남쪽 안양동 아파트", 37.3990, 126.9250),
+    ("명학역 동쪽 아파트 단지", 37.3850, 126.9390),
+    ("명학역 서쪽 성결대 방면", 37.3835, 126.9315),
+    ("금정역 서쪽 아파트 단지", 37.3735, 126.9405),
+    ("금정역 동쪽 산본로 방면", 37.3705, 126.9465),
+    ("범계역 아파트 단지", 37.3915, 126.9485),
+    ("평촌역 아파트 단지", 37.3960, 126.9620),
+    ("안양시청 앞 아파트 단지", 37.3925, 126.9545),
+    ("인덕원역 아파트 단지", 37.4000, 126.9735),
+]
 
 
 def km(lat1, lng1, lat2, lng2):
@@ -108,6 +129,34 @@ def pick_templates(cur, count, radius_km, seed):
     return random.Random(seed).sample(near, count)
 
 
+def pick_demo_templates(cur, radius_km, seed):
+    # 배송지마다 그 근처(0.4~2.5km) 가게의 배달 완료 주문을 하나씩. 가게는 겹치지 않게, 같은 --seed 면 같은 가게
+    lat0, lng0 = CENTER
+    d = (radius_km + 1.0) / 111.0 * 1.3
+    cur.execute("SELECT MIN(o.order_id) AS order_id, o.store_id, s.lat, s.lng FROM orders o "
+                "JOIN store s ON s.store_id = o.store_id "
+                "WHERE o.status = 'DELIVERED' AND o.order_key NOT LIKE %s "
+                "AND s.lat BETWEEN %s AND %s AND s.lng BETWEEN %s AND %s "
+                "GROUP BY o.store_id, s.lat, s.lng ORDER BY o.store_id",
+                (KEY_PREFIX + "%", lat0 - d, lat0 + d, lng0 - d, lng0 + d))
+    stores = cur.fetchall()
+    rnd = random.Random(seed)
+    used = set()
+    templates = []
+    for label, lat, lng in DEMO_DROPOFFS:
+        near = [r for r in stores
+                if r["store_id"] not in used and 0.4 <= km(lat, lng, float(r["lat"]), float(r["lng"])) <= 2.5]
+        if not near:
+            print(f"  건너뜀: {label} 근처 2.5km 안에 배달 완료 주문이 있는 가게가 없음")
+            continue
+        store = rnd.choice(near)
+        used.add(store["store_id"])
+        templates.append({**store, "dropoff": (label, lat, lng)})
+    if not templates:
+        sys.exit("배송지 근처에 쓸 수 있는 가게가 없습니다. 배달 완료 주문이 있는지 확인하세요.")
+    return templates
+
+
 def create_deliveries(cur, templates):
     order_cols = columns(cur, "orders")
     item_cols = [c for c in columns(cur, "order_item") if c != "order_item_id"]
@@ -126,6 +175,11 @@ def create_deliveries(cur, templates):
             "completed_at": None, "canceled_at": None, "cancel_reason": None,
             "coupon_id": None, "time_deal_id": None, "version": 0,
         }
+        dropoff_lat, dropoff_lng = row["delivery_lat"], row["delivery_lng"]
+        if "dropoff" in t:   # --demo: 정해 둔 배송지로 (주문의 배달지 주소·좌표도 같이 바꿈)
+            label, dropoff_lat, dropoff_lng = t["dropoff"]
+            overrides.update({"delivery_address": f"{label} (시연)", "delivery_address_detail": None,
+                              "delivery_lat": dropoff_lat, "delivery_lng": dropoff_lng})
         values = [overrides[c] if c in overrides else row[c] for c in insert_cols]
         cur.execute(f"INSERT INTO orders ({', '.join('`' + c + '`' for c in insert_cols)}) "
                     f"VALUES ({', '.join(['%s'] * len(insert_cols))})", values)
@@ -139,7 +193,7 @@ def create_deliveries(cur, templates):
 
         cur.execute("INSERT INTO delivery (order_id, status, pickup_lat, pickup_lng, dropoff_lat, dropoff_lng, created_at) "
                     "VALUES (%s, 'WAITING', %s, %s, %s, %s, %s)",
-                    (new_order_id, t["lat"], t["lng"], row["delivery_lat"], row["delivery_lng"], created))
+                    (new_order_id, t["lat"], t["lng"], dropoff_lat, dropoff_lng, created))
     print(f"  배달 {len(templates)}건 배차 대기(WAITING) 생성 (order_key {KEY_PREFIX}{run}-NN)")
 
 
@@ -179,12 +233,19 @@ def main():
     ap.add_argument("--seed", type=int, default=39, help="같은 값이면 같은 가게·배달지 (기본 39)")
     ap.add_argument("--cleanup", action="store_true", help="안 끝난 시나리오 배달 정리 + 로봇 리셋만")
     ap.add_argument("--report", action="store_true", help="방식별 결과 비교만 출력")
+    ap.add_argument("--demo", action="store_true", help="시연 녹화용: 역 주변 10곳(DEMO_DROPOFFS)으로 한꺼번에 배달")
+    ap.add_argument("--keep-robots", action="store_true", help="로봇 위치·배터리를 리셋하지 않음 (거점에 모인 그대로 출발)")
+    ap.add_argument("--ask-password", action="store_true", help="비밀번호를 화면에 안 보이게 직접 입력 (배포 DB)")
+    ap.add_argument("--ssl-ca", help="RDS 인증서 경로 (예: ~/global-bundle.pem). 주면 SSL 로 접속")
     a = ap.parse_args()
+    if a.ask_password:
+        a.password = getpass.getpass("DB 비밀번호: ")
     if not re.fullmatch(r"\w+", a.database):
         sys.exit("데이터베이스 이름은 영문·숫자·_ 만 쓸 수 있습니다.")
 
+    ssl = {"ca": os.path.expanduser(a.ssl_ca)} if a.ssl_ca else None
     conn = pymysql.connect(host=a.host, port=a.port, user=a.user, password=a.password, database=a.database,
-                           charset="utf8mb4", autocommit=False, cursorclass=pymysql.cursors.DictCursor)
+                           charset="utf8mb4", autocommit=False, cursorclass=pymysql.cursors.DictCursor, ssl=ssl)
     cur = conn.cursor()
     try:
         if a.report:
@@ -198,8 +259,12 @@ def main():
 
         if active_count(cur) > 0:
             sys.exit("진행 중인 배달이 있습니다. 끝날 때까지 기다리거나 --cleanup 을 먼저 실행하세요.")
-        templates = pick_templates(cur, a.count, a.radius, a.seed)
-        reset_robots(cur)
+        if a.demo:
+            templates = pick_demo_templates(cur, a.radius, a.seed)
+        else:
+            templates = pick_templates(cur, a.count, a.radius, a.seed)
+        if not a.keep_robots:
+            reset_robots(cur)
         create_deliveries(cur, templates)
         conn.commit()   # 로봇 리셋 + 배달 생성을 한 번에 → 스케줄러는 전부 한꺼번에 봄
         print("완료. 배달이 끝나면 방식을 바꿔 다시 실행하고, 마지막에 --report")

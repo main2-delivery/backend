@@ -9,8 +9,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
+import java.time.LocalDateTime;
+
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 
@@ -41,9 +44,9 @@ class SimulationSpeedServiceTest {
     }
 
     @Test
-    @DisplayName("조리 중인 주문이 있으면 배속을 못 바꿈 (남은 시간이 튀지 않게)")
+    @DisplayName("최근 접수한 조리 중 주문이 있으면 배속을 못 바꿈 (남은 시간·학습 정답이 튀지 않게)")
     void blockedWhileCooking() {
-        given(orderRepository.existsByStatusIn(any())).willReturn(true);
+        given(orderRepository.existsByStatusInAndAcceptedAtAfter(any(), any())).willReturn(true);
 
         assertThatThrownBy(() -> service.change(20.0))
                 .isInstanceOf(BusinessException.class)
@@ -64,6 +67,19 @@ class SimulationSpeedServiceTest {
     @DisplayName("지금과 같은 배속이면 조리 중이어도 그대로 성공 (아무것도 안 바꿈)")
     void sameSpeed() {
         assertThat(service.change(1.0).speed()).isEqualTo(1);
-        verify(orderRepository, never()).existsByStatusIn(any());
+        verify(orderRepository, never()).existsByStatusInAndAcceptedAtAfter(any(), any());
+    }
+
+    @Test
+    @DisplayName("2시간 넘게 방치된 조리 중 주문은 무시하고 바꿈 (DUDU-137)")
+    void staleCookingIgnored() {
+        given(redis.opsForValue()).willReturn(values);
+        given(orderRepository.existsByStatusInAndAcceptedAtAfter(any(), any())).willReturn(false);
+
+        assertThat(service.change(20.0).speed()).isEqualTo(20);
+
+        ArgumentCaptor<LocalDateTime> after = ArgumentCaptor.forClass(LocalDateTime.class);
+        verify(orderRepository).existsByStatusInAndAcceptedAtAfter(any(), after.capture());
+        assertThat(after.getValue()).isBefore(LocalDateTime.now().minus(SimulationSpeedService.STALE).plusMinutes(1));
     }
 }

@@ -1,5 +1,7 @@
 package com.main2.delivery.owner.service.simulation;
 
+import java.time.Duration;
+import java.time.LocalDateTime;
 import java.util.EnumSet;
 import java.util.Set;
 
@@ -22,6 +24,8 @@ public class SimulationSpeedService {
 
     // 조리 예정 시각은 접수 때 배속으로 정해짐 → 조리 중에 배속이 바뀌면 남은 시간이 튐. 그래서 이 상태가 있으면 못 바꿈
     private static final Set<OrderStatus> COOKING = EnumSet.of(OrderStatus.ACCEPTED, OrderStatus.COOKING);
+    // 접수한 지 이보다 오래된 조리 중 주문은 테스트하다 남은 주문으로 보고 무시 (DUDU-137). 조리 시간은 최대 90분
+    static final Duration STALE = Duration.ofHours(2);
 
     private final SimulationSpeed simulationSpeed;
     private final StringRedisTemplate redis;
@@ -38,7 +42,7 @@ public class SimulationSpeedService {
         if (speed == simulationSpeed.speed()) {
             return get();   // 같은 값이면 할 일 없음 (조리 중이어도 괜찮음)
         }
-        if (orderRepository.existsByStatusIn(COOKING)) {
+        if (orderRepository.existsByStatusInAndAcceptedAtAfter(COOKING, LocalDateTime.now().minus(STALE))) {
             throw new BusinessException(OwnerErrorCode.SIMULATION_COOKING_IN_PROGRESS);
         }
         String value = String.valueOf(speed);

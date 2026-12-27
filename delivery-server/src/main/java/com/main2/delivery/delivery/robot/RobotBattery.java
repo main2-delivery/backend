@@ -17,15 +17,18 @@ public class RobotBattery {
     private final double percentPerKm;   // 1km 가는 데 드는 배터리 %
     private final int reservePercent;    // 배달을 마치고도 남겨 둘 최소 배터리 %
     private final int returnPercent;     // 이 밑이면 거점으로 복귀 (#128)
+    private final boolean alwaysReturn;  // 배달 끝나면 배터리와 상관없이 거점 복귀·충전 (DUDU-137)
     private final WeatherSettings weatherSettings;
 
     public RobotBattery(@Value("${ddip.delivery.battery.percent-per-km}") double percentPerKm,
             @Value("${ddip.delivery.battery.reserve-percent}") int reservePercent,
             @Value("${ddip.delivery.battery.return-percent}") int returnPercent,
+            @Value("${ddip.delivery.battery.always-return:true}") boolean alwaysReturn,
             WeatherSettings weatherSettings) {
         this.percentPerKm = percentPerKm;
         this.reservePercent = reservePercent;
         this.returnPercent = returnPercent;
+        this.alwaysReturn = alwaysReturn;
         this.weatherSettings = weatherSettings;
     }
 
@@ -43,9 +46,20 @@ public class RobotBattery {
         return robot.getBattery() >= needed;
     }
 
-    // 거점으로 돌아가야 하는지: 소속 거점이 있고 배터리가 기준 밑 (#128)
+    // 거점으로 돌아가야 하는지: 소속 거점이 있고, 항상 복귀(DUDU-137)이거나 배터리가 기준 밑 (#128)
     public boolean needsReturn(RobotEntity robot) {
-        return robot.hasHomeHub() && robot.getBattery() < returnPercent;
+        return robot.hasHomeHub() && (alwaysReturn || robot.getBattery() < returnPercent);
+    }
+
+    // 대기 로봇을 거점으로 보낼 배터리 기준: 항상 복귀면 100(다 안 찼으면 보냄), 아니면 복귀 기준 (DUDU-137)
+    public int idleReturnThreshold() {
+        return alwaysReturn ? 100 : returnPercent;
+    }
+
+    // 충전 중 로봇도 배차 후보인지: 항상 복귀일 때만, 배터리가 복귀 기준 이상이면 (DUDU-137)
+    // 로봇이 전부 거점에서 충전 중일 때 주문이 와도 배차가 멈추지 않게
+    public boolean dispatchableWhileCharging(RobotEntity robot) {
+        return alwaysReturn && robot.getBattery() >= returnPercent;
     }
 
     public int returnPercent() {

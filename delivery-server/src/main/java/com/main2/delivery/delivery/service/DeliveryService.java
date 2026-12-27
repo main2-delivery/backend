@@ -15,6 +15,7 @@ import com.main2.delivery.core.entity.DeliveryStatus;
 import com.main2.delivery.core.entity.OrderEntity;
 import com.main2.delivery.core.entity.OrderStatus;
 import com.main2.delivery.core.entity.RobotEntity;
+import com.main2.delivery.core.entity.RobotStatus;
 import com.main2.delivery.core.event.OrderEvent;
 import com.main2.delivery.core.event.OrderEventType;
 import com.main2.delivery.delivery.dto.DeliveryResponse;
@@ -74,7 +75,9 @@ public class DeliveryService {
         requireStatus(delivery, DeliveryStatus.WAITING);
         RobotEntity robot = robotRepository.findById(robotId)
                 .orElseThrow(() -> new BusinessException(DeliveryErrorCode.ROBOT_NOT_FOUND));
-        if(!robot.isIdle()){
+        // 대기 로봇, 또는 거점 충전 중인데 배터리가 충분한 로봇 (DUDU-137)
+        boolean chargingButReady = robot.getStatus() == RobotStatus.CHARGING && robotBattery.dispatchableWhileCharging(robot);
+        if(!robot.isIdle() && !chargingButReady){
             throw new BusinessException(DeliveryErrorCode.ROBOT_NOT_IDLE);
         }  
         double distance = GeoMath.meters(robot.getLat(), robot.getLng(), 
@@ -126,7 +129,7 @@ public class DeliveryService {
         robot.finishDelivery(delivery.getDropoffLat(), delivery.getDropoffLng());
         robot.useBattery(robotBattery.usage(travelledMeters));
         if (robotBattery.needsReturn(robot)) {
-            robot.startReturn();   // 배터리가 기준 밑이면 배달지에서 바로 거점으로 (#128)
+            robot.startReturn();   // 배달지에서 바로 거점으로: 항상 복귀(DUDU-137) 또는 배터리가 기준 밑(#128)
         }
 
         OrderEntity order = delivery.getOrder();
