@@ -130,30 +130,38 @@ def pick_templates(cur, count, radius_km, seed):
 
 
 def pick_demo_templates(cur, radius_km, seed):
-    # 배송지마다 그 근처(0.4~2.5km) 가게의 배달 완료 주문을 하나씩. 가게는 겹치지 않게, 같은 --seed 면 같은 가게
-    lat0, lng0 = CENTER
-    d = (radius_km + 1.0) / 111.0 * 1.3
+    # 배송지마다 그 근처(0.4~2.5km) 가게의 주문을 하나씩 복사. 가게는 되도록 겹치지 않게, 같은 --seed 면 같은 가게
+    #   복사할 주문: 접수 이후 상태(취소·거절·결제 전 제외) 중 가게별 가장 오래된 것 → 메뉴·금액이 실제 주문과 같음
+    #   근처 가게가 모자라면 이미 쓴 가게도 다시 씀 (배송지 10곳이 모두 다르게 보이는 게 목적)
+    lats = [p[1] for p in DEMO_DROPOFFS]
+    lngs = [p[2] for p in DEMO_DROPOFFS]
+    pad = 3.0 / 111.0
     cur.execute("SELECT MIN(o.order_id) AS order_id, o.store_id, s.lat, s.lng FROM orders o "
                 "JOIN store s ON s.store_id = o.store_id "
-                "WHERE o.status = 'DELIVERED' AND o.order_key NOT LIKE %s "
+                "WHERE o.status IN ('ACCEPTED', 'COOKING', 'COOKED', 'DELIVERING', 'DELIVERED') "
+                "AND o.order_key NOT LIKE %s "
+                "AND EXISTS (SELECT 1 FROM order_item oi WHERE oi.order_id = o.order_id) "
                 "AND s.lat BETWEEN %s AND %s AND s.lng BETWEEN %s AND %s "
                 "GROUP BY o.store_id, s.lat, s.lng ORDER BY o.store_id",
-                (KEY_PREFIX + "%", lat0 - d, lat0 + d, lng0 - d, lng0 + d))
+                (KEY_PREFIX + "%", min(lats) - pad, max(lats) + pad, min(lngs) - pad * 1.3, max(lngs) + pad * 1.3))
     stores = cur.fetchall()
+    print(f"  배송지 주변 후보 가게 {len(stores)}곳")
     rnd = random.Random(seed)
     used = set()
     templates = []
     for label, lat, lng in DEMO_DROPOFFS:
-        near = [r for r in stores
-                if r["store_id"] not in used and 0.4 <= km(lat, lng, float(r["lat"]), float(r["lng"])) <= 2.5]
+        near = [r for r in stores if 0.4 <= km(lat, lng, float(r["lat"]), float(r["lng"])) <= 2.5]
+        if not near:   # 2.5km 안에 없으면 3.5km 까지
+            near = [r for r in stores if 0.4 <= km(lat, lng, float(r["lat"]), float(r["lng"])) <= 3.5]
         if not near:
-            print(f"  건너뜀: {label} 근처 2.5km 안에 배달 완료 주문이 있는 가게가 없음")
+            print(f"  건너뜀: {label} 근처 3.5km 안에 주문 이력이 있는 가게가 없음")
             continue
-        store = rnd.choice(near)
+        fresh = [r for r in near if r["store_id"] not in used]
+        store = rnd.choice(fresh or near)
         used.add(store["store_id"])
         templates.append({**store, "dropoff": (label, lat, lng)})
     if not templates:
-        sys.exit("배송지 근처에 쓸 수 있는 가게가 없습니다. 배달 완료 주문이 있는지 확인하세요.")
+        sys.exit("배송지 근처에 쓸 수 있는 가게가 없습니다. 주문 이력이 있는 가게가 있는지 확인하세요.")
     return templates
 
 
