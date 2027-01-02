@@ -7,6 +7,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -36,8 +37,12 @@ public class InboundService {
     private final StockLedgerRepository stockLedgerRepository;
 
     // [목적] 직접 입고 (발주서 없이)
+    //  requestId(멱등 키): 같은 번호가 또 오면 새로 입고하지 않고 그때 만든 입고를 돌려줌
+    //    입고 저장(INSERT)이 재고를 건드리기 전 맨 처음 쓰기라서, 거기서 UNIQUE 에 걸리면 아무것도 바뀌지 않은 상태
+    //    동시에 두 번 오면 두 번째 INSERT 가 첫 번째 커밋까지 기다렸다가 UNIQUE 에 걸림 (주문 이벤트 차감과 같은 원리)
+    //    먼저 조회하지 않는 이유: 두 요청이 동시에 "없음"을 잠금 조회하고 둘 다 INSERT 하면 서로의 잠금을 기다리는 교착 상태가 됨
     @Transactional
-    public InboundResponse create(InboundCreateRequest req){
+    public InboundResponse create(InboundCreateRequest req, String requestId){
         if (req.supplierId() != null && !supplierRepository.existsForShare(req.supplierId())){
             throw new BusinessException(StoreErrorCode.SUPPLIER_NOT_FOUND);
         }
@@ -45,7 +50,19 @@ public class InboundService {
                 .map(it -> new InboundLine(it.ingredientId(), it.quantity(), it.amount(), null))
                 .toList();
 
-        Long inboundId = record(req.supplierId(), null, req.receivedAt(), blankToNull(req.memo()), lines);
+        Long inboundId;
+        try{
+            inboundId = record(req.supplierId(), null, req.receivedAt(), blankToNull(req.memo()), lines, requestId);
+        } catch (DuplicateKeyException e){
+            if (requestId == null){
+                throw e;
+            }
+            InboundRepository.RequestedInbound done = inboundRepository.findByRequestId(requestId).orElseThrow(() -> e);
+            if (done.purchaseOrderId() != null){
+                throw new BusinessException(StoreErrorCode.IDEMPOTENCY_KEY_REUSED);   // 같은 번호가 발주서 입고에 쓰였음
+            }
+            return getInbound(done.inboundId());
+        }
         return getInbound(inboundId);
     }
 
@@ -57,7 +74,9 @@ public class InboundService {
     //      번호 순으로 잠그는 이유: 두 입고가 같은 재료들을 서로 다른 순서로 잠그면 서로 기다리다 데드락
     //   하나라도 실패하면(삭제된 재료 등) 예외 → 트랜잭션 전체 롤백 (재고·원장·송장 모두 없던 일)
     @Transactional
-    public Long record(Long supplierId, Long purchaseOrderId, LocalDateTime receivedAt, String memo, List<InboundLine> lines){
+    //   requestId       : 멱등 키 (없으면 null). 같은 번호가 이미 있으면 입고 저장에서 DuplicateKeyException (아직 아무것도 안 바뀐 상태)
+    public Long record(Long supplierId, Long purchaseOrderId, LocalDateTime receivedAt, String memo, List<InboundLine> lines,
+                       String requestId){
         Set<Long> seen = new HashSet<>();
         for (InboundLine line : lines){
             if (!seen.add(line.ingredientId())){
@@ -67,7 +86,7 @@ public class InboundService {
 
         long total = lines.stream().mapToLong(InboundLine::amount).reduce(0L, Math::addExact);
         Long inboundId = inboundRepository.save(supplierId, purchaseOrderId, total, memo,
-                receivedAt == null ? LocalDateTime.now() : receivedAt);
+                receivedAt == null ? LocalDateTime.now() : receivedAt, requestId);
 
         List<InboundLine> sorted = lines.stream().sorted(Comparator.comparing(InboundLine::ingredientId)).toList();
         for (InboundLine line : sorted){

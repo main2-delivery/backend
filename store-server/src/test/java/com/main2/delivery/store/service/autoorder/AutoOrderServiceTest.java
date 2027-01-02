@@ -7,14 +7,13 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
-import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 
 import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
-import java.util.Optional;
+import java.util.Set;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -32,24 +31,19 @@ import com.main2.delivery.store.client.AutoOrderClient;
 import com.main2.delivery.store.client.AutoOrderClient.IngredientPlan;
 import com.main2.delivery.store.client.AutoOrderClient.PlanRequest;
 import com.main2.delivery.store.client.AutoOrderClient.PlanResult;
-import com.main2.delivery.store.dto.autoorder.AutoOrderDtos.RunResponse;
-import com.main2.delivery.store.dto.purchaseorder.PurchaseOrderCreateRequest;
-import com.main2.delivery.store.dto.purchaseorder.PurchaseOrderResponse;
-import com.main2.delivery.store.dto.purchaseorder.PurchaseOrderUpdateRequest;
+import com.main2.delivery.store.dto.autoorder.AutoOrderDtos.RunResult;
 import com.main2.delivery.store.repository.AutoOrderCandidate;
 import com.main2.delivery.store.repository.AutoOrderRepository;
-import com.main2.delivery.store.repository.AutoOrderRepository.OpenDraft;
-import com.main2.delivery.store.service.purchaseorder.PurchaseOrderService;
 import com.main2.delivery.store.tenant.CurrentTenant;
 import com.main2.delivery.store.tenant.TenantContext;
 
-// 자동 발주 흐름 (DUDU-42): 트리거 → 거래처별 계산 → 초안 만들기·고치기
+// 자동 발주 흐름 (DUDU-42): 신호로 받은 재료 확인 → 거래처별 계산(트랜잭션 밖) → 저장(AutoOrderWriter)
 @ExtendWith(MockitoExtension.class)
 class AutoOrderServiceTest {
 
     @Mock AutoOrderRepository repo;
     @Mock AutoOrderClient client;
-    @Mock PurchaseOrderService purchaseOrderService;
+    @Mock AutoOrderWriter writer;
     @InjectMocks AutoOrderService service;
 
     private static final LocalDate TODAY = LocalDate.now();
@@ -81,55 +75,59 @@ class AutoOrderServiceTest {
                 new IngredientPlan(1L, "model", 200, List.of(300.0, 300.0, 300.0), 900.0, 0.0, 0)));
     }
 
-    private static PurchaseOrderResponse po(long id) {
-        return new PurchaseOrderResponse(id, 10L, "서울우유", "DRAFT", "초안", null, null, 0, null, null, null, List.of(), List.of());
+    private static RunResult saved(String action) {
+        return new RunResult(10L, "서울우유", action, 55L, List.of("우유"), 1, "full", null);
     }
 
-    @Test
-    @DisplayName("꺼져 있으면 트리거는 아무것도 안 하고, 지금 확인은 400")
-    void disabled() {
-        given(repo.lockAndCheckEnabled()).willReturn(false);
-        assertThat(service.check(false).suppliers()).isEmpty();
-        assertThatThrownBy(() -> service.check(true)).isInstanceOf(BusinessException.class);
-        verifyNoInteractions(client, purchaseOrderService);
-    }
-
-    @Test
-    @DisplayName("안전재고 위면 ml-python 을 부르지 않는다")
-    void aboveSafety_noCall() {
-        given(repo.lockAndCheckEnabled()).willReturn(true);
-        given(repo.findCandidates()).willReturn(List.of(milk(6000), BEANS, CUP));
-        assertThat(service.check(false).suppliers()).isEmpty();
-        verifyNoInteractions(client);
-    }
-
-    @Test
-    @DisplayName("안전재고 밑이면 그 거래처 재료를 계산해서 초안을 만들고, 시킬 양이 있는 재료만 담는다")
-    void below_createsDraft() {
-        given(repo.lockAndCheckEnabled()).willReturn(true);
-        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS, CUP));
-        given(repo.findOpenDraft(10L)).willReturn(Optional.empty());
-        given(repo.findLastPlannedOn(10L)).willReturn(Optional.empty());
+    private void mlReady(int milkPacks) {
         given(repo.findDailyUsage(any(), any())).willReturn(Map.of());
         given(repo.findInboundDates(anyLong(), anyInt())).willReturn(List.of(TODAY.minusDays(7)));
-        given(client.plan(any())).willReturn(plan(3));
-        given(purchaseOrderService.create(any())).willReturn(po(55L));
-        given(repo.insertPlan(any(), any(), any(), any())).willReturn(9L);
+        given(client.plan(any())).willReturn(plan(milkPacks));
+    }
 
-        RunResponse r = service.check(false);
+    @Test
+    @DisplayName("꺼져 있으면 신호가 와도 아무것도 안 하고, 지금 확인은 400")
+    void disabled() {
+        given(repo.isEnabled()).willReturn(false);
+        service.checkIngredients(List.of(2L));
+        assertThatThrownBy(() -> service.run()).isInstanceOf(BusinessException.class);
+        assertThat(service.sweep()).isEmpty();
+        verifyNoInteractions(client, writer);
+    }
 
-        assertThat(r.suppliers()).singleElement().satisfies(s -> {
-            assertThat(s.action()).isEqualTo("CREATED");
-            assertThat(s.purchaseOrderId()).isEqualTo(55L);
-            assertThat(s.triggeredBy()).containsExactly("우유");
-        });
-        ArgumentCaptor<PurchaseOrderCreateRequest> created = ArgumentCaptor.forClass(PurchaseOrderCreateRequest.class);
-        verify(purchaseOrderService).create(created.capture());
-        assertThat(created.getValue().items()).singleElement().satisfies(i -> {
-            assertThat(i.ingredientId()).isEqualTo(2L);
-            assertThat(i.packCount()).isEqualTo(3L);
-        });
-        assertThat(created.getValue().expectedDate()).isEqualTo(TODAY.plusDays(1));   // 배송기간 1일
+    @Test
+    @DisplayName("신호가 와도 (재고 + 오고 있는 양) 이 안전재고 이상이면 ml-python 을 부르지 않는다")
+    void incomingCovers_noCall() {
+        AutoOrderCandidate milkComing = new AutoOrderCandidate(2L, "우유", "ml", 3000, 5000, null, TODAY.minusDays(200), true,
+                10L, "서울우유", 1, 1000L, "1L", 4000);   // 확정 발주서로 4000 오는 중
+        given(repo.isEnabled()).willReturn(true);
+        given(repo.findCandidates()).willReturn(List.of(milkComing, BEANS, CUP));
+
+        service.checkIngredients(List.of(2L));
+
+        verifyNoInteractions(client, writer);
+    }
+
+    @Test
+    @DisplayName("신호로 받은 재료만 본다: 다른 재료가 안전재고 밑이어도 신호가 없으면 계산하지 않는다")
+    void onlySignaledIngredients() {
+        given(repo.isEnabled()).willReturn(true);
+        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS, CUP));
+
+        service.checkIngredients(List.of(1L));   // 원두 신호 (원두는 안전재고 위)
+
+        verifyNoInteractions(client, writer);
+    }
+
+    @Test
+    @DisplayName("안전재고 밑이면 그 거래처 재료 전부를 계산하고, 저장은 AutoOrderWriter 에 맡긴다")
+    void below_plansAndSaves() {
+        given(repo.isEnabled()).willReturn(true);
+        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS, CUP));
+        mlReady(3);
+        given(writer.save(any(), eq(TODAY))).willReturn(saved("CREATED"));
+
+        service.checkIngredients(List.of(2L));
 
         // 컵(레시피 없음 → 자동 발주 꺼짐)은 학습에도 안 보내고, 원두는 같은 거래처라 계산 대상, N = 마지막 입고부터 7일
         ArgumentCaptor<PlanRequest> req = ArgumentCaptor.forClass(PlanRequest.class);
@@ -139,81 +137,60 @@ class AutoOrderServiceTest {
             assertThat(i.plan()).isTrue();
             assertThat(i.horizonDays()).isEqualTo(7);
         });
+        ArgumentCaptor<AutoOrderWriter.SupplierPlan> plan = ArgumentCaptor.forClass(AutoOrderWriter.SupplierPlan.class);
+        verify(writer).save(plan.capture(), eq(TODAY));
+        assertThat(plan.getValue().supplierId()).isEqualTo(10L);
+        assertThat(plan.getValue().names()).containsExactly("우유");
+        assertThat(plan.getValue().leadTimeDays()).isEqualTo(1);
     }
 
     @Test
-    @DisplayName("확정 안 된 자동 초안이 있으면 새로 만들지 않고 고친다")
-    void openDraft_updates() {
-        given(repo.lockAndCheckEnabled()).willReturn(true);
-        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS));
-        given(repo.findOpenDraft(10L)).willReturn(Optional.of(new OpenDraft(55L, TODAY.minusDays(1))));
-        given(repo.findLastPlannedOn(10L)).willReturn(Optional.of(TODAY.minusDays(1)));
-        given(repo.findDailyUsage(any(), any())).willReturn(Map.of());
-        given(repo.findInboundDates(anyLong(), anyInt())).willReturn(List.of());
-        given(client.plan(any())).willReturn(plan(2));
-        given(purchaseOrderService.update(eq(55L), any(PurchaseOrderUpdateRequest.class))).willReturn(po(55L));
-        given(repo.insertPlan(any(), any(), any(), any())).willReturn(9L);
+    @DisplayName("지금 확인은 안전재고 밑인 자동 발주 재료 전부를 계산한다")
+    void run_allBelow() {
+        given(repo.isEnabled()).willReturn(true);
+        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS, CUP));
+        mlReady(3);
+        given(writer.save(any(), eq(TODAY))).willReturn(saved("UPDATED"));
 
-        assertThat(service.check(false).suppliers()).singleElement()
-                .satisfies(s -> assertThat(s.action()).isEqualTo("UPDATED"));
-        verify(purchaseOrderService, never()).create(any());
+        assertThat(service.run().suppliers()).singleElement().satisfies(s -> assertThat(s.action()).isEqualTo("UPDATED"));
     }
 
     @Test
-    @DisplayName("같은 거래처는 하루 한 번만 계산 (주문마다 ml-python 을 부르지 않음). 지금 확인은 다시 계산")
-    void sameDay_skipped_unlessForced() {
-        given(repo.lockAndCheckEnabled()).willReturn(true);
-        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS));
-        given(repo.findOpenDraft(10L)).willReturn(Optional.empty());
-        given(repo.findLastPlannedOn(10L)).willReturn(Optional.of(TODAY));
-        given(repo.findOrderedToday(10L, TODAY)).willReturn(java.util.Set.of(2L));   // 우유는 오늘 이미 초안에 들어감
+    @DisplayName("하루 한 번 훑기는 열린 자동 초안에 이미 있는 재료는 다시 계산하지 않는다")
+    void sweep_skipsInDraft() {
+        given(repo.isEnabled()).willReturn(true);
+        given(repo.findOpenDraftIngredientIds()).willReturn(Set.of(2L));
+        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS, CUP));
 
-        assertThat(service.check(false).suppliers()).singleElement()
-                .satisfies(s -> assertThat(s.action()).isEqualTo("SKIPPED_TODAY"));
-        verifyNoInteractions(client);
-
-        given(repo.findDailyUsage(any(), any())).willReturn(Map.of());
-        given(repo.findInboundDates(anyLong(), anyInt())).willReturn(List.of());
-        given(client.plan(any())).willReturn(plan(0));
-        given(repo.insertPlan(any(), any(), any(), any())).willReturn(9L);
-        assertThat(service.check(true).suppliers()).singleElement()
-                .satisfies(s -> assertThat(s.action()).isEqualTo("NO_ORDER"));
+        assertThat(service.sweep()).isEmpty();
+        verifyNoInteractions(client, writer);
     }
 
     @Test
-    @DisplayName("오늘 계산했어도 새로 안전재고 밑으로 내려간 재료가 있으면 다시 계산해서 초안을 고친다")
-    void sameDay_newIngredientBelow_replans() {
-        AutoOrderCandidate whip = new AutoOrderCandidate(7L, "휘핑크림", "g", 100, 437, null, TODAY.minusDays(200), true,
-                10L, "서울우유", 1, 1000L, "1kg", 0);
-        given(repo.lockAndCheckEnabled()).willReturn(true);
-        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS, whip));
-        given(repo.findOpenDraft(10L)).willReturn(Optional.of(new OpenDraft(55L, TODAY)));
-        given(repo.findLastPlannedOn(10L)).willReturn(Optional.of(TODAY));
-        given(repo.findOrderedToday(10L, TODAY)).willReturn(java.util.Set.of(2L));   // 우유만 들어가 있음
-        given(repo.findDailyUsage(any(), any())).willReturn(Map.of());
-        given(repo.findInboundDates(anyLong(), anyInt())).willReturn(List.of());
-        given(client.plan(any())).willReturn(plan(2));
-        given(purchaseOrderService.update(eq(55L), any(PurchaseOrderUpdateRequest.class))).willReturn(po(55L));
-        given(repo.insertPlan(any(), any(), any(), any())).willReturn(9L);
-
-        assertThat(service.check(false).suppliers()).singleElement()
-                .satisfies(s -> assertThat(s.action()).isEqualTo("UPDATED"));
-    }
-
-    @Test
-    @DisplayName("ml-python 이 실패해도 예외 없이 FAILED 로 넘어간다 (차감은 이미 끝남)")
+    @DisplayName("ml-python 이 실패하면 저장하지 않고 FAILED (그 거래처만)")
     void mlFailure() {
-        given(repo.lockAndCheckEnabled()).willReturn(true);
+        given(repo.isEnabled()).willReturn(true);
         given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS));
-        given(repo.findOpenDraft(10L)).willReturn(Optional.empty());
-        given(repo.findLastPlannedOn(10L)).willReturn(Optional.empty());
         given(repo.findDailyUsage(any(), any())).willReturn(Map.of());
         given(repo.findInboundDates(anyLong(), anyInt())).willReturn(List.of());
         given(client.plan(any())).willThrow(new ResourceAccessException("down"));
 
-        assertThat(service.check(false).suppliers()).singleElement()
-                .satisfies(s -> assertThat(s.action()).isEqualTo("FAILED"));
-        verify(purchaseOrderService, never()).create(any());
-        verify(repo, never()).insertPlan(any(), any(), any(), any());
+        assertThat(service.run().suppliers()).singleElement().satisfies(s -> assertThat(s.action()).isEqualTo("FAILED"));
+        verifyNoInteractions(writer);
+    }
+
+    @Test
+    @DisplayName("저장이 실패해도(잠금 대기 초과 등) 예외 없이 FAILED, 다른 거래처는 계속")
+    void saveFailure_otherSupplierContinues() {
+        AutoOrderCandidate lid = new AutoOrderCandidate(5L, "뚜껑", "개", 10, 100, true, TODAY.minusDays(200), false,
+                11L, "포장재", null, 50L, "50개", 0);
+        given(repo.isEnabled()).willReturn(true);
+        given(repo.findCandidates()).willReturn(List.of(milk(3000), BEANS, lid));
+        mlReady(3);
+        given(writer.save(any(), eq(TODAY)))
+                .willThrow(new org.springframework.dao.CannotAcquireLockException("lock wait timeout"))
+                .willReturn(new RunResult(11L, "포장재", "CREATED", 56L, List.of("뚜껑"), 1, "full", null));
+
+        assertThat(service.run().suppliers()).extracting(RunResult::action).containsExactly("FAILED", "CREATED");
     }
 }

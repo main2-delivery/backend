@@ -51,15 +51,27 @@ public class StockLedgerRepository {
     }
 
     // [목적] 원장 한 줄 추가 + 새 원장 번호 (실사 줄은 실사 구간의 끝으로 쓰므로 번호가 필요)
-    public Long insertReturningId(StockLedgerEntry entry){
+    //  requestId: 조정의 멱등 키 (없으면 null). 같은 번호가 이미 있으면 DuplicateKeyException
+    public Long insertReturningId(StockLedgerEntry entry, String requestId){
         String sql = "INSERT INTO " + TenantContext.table("stock_ledger")
-                + " (ingredient_id, type, delta, stock_after, reason, inbound_id, order_id)"
-                + " VALUES (?, ?, ?, ?, ?, ?, ?)";
+                + " (ingredient_id, type, delta, stock_after, reason, inbound_id, order_id, request_id)"
+                + " VALUES (?, ?, ?, ?, ?, ?, ?, ?)";
         org.springframework.jdbc.support.KeyHolder keys = new org.springframework.jdbc.support.GeneratedKeyHolder();
         jdbcClient.sql(sql).params(entry.ingredientId(), entry.type().name(), entry.delta(), entry.stockAfter(),
                 entry.reason() == null ? null : entry.reason().name(),
-                entry.inboundId(), entry.orderId()).update(keys);
+                entry.inboundId(), entry.orderId(), requestId).update(keys);
         return keys.getKey().longValue();
+    }
+
+    public record RequestedAdjust(Long ingredientId, long delta, long stockAfter, String reason) {
+    }
+
+    // [목적] 이 요청 번호로 이미 한 조정 (같은 요청이 또 왔을 때 첫 결과를 돌려주려고). FOR SHARE = 최신 커밋을 읽음
+    public Optional<RequestedAdjust> findAdjustByRequestId(String requestId){
+        String sql = "SELECT ingredient_id, delta, stock_after, reason FROM " + TenantContext.table("stock_ledger")
+                + " WHERE request_id = ? FOR SHARE";
+        return jdbcClient.sql(sql).param(requestId).query((rs, n) -> new RequestedAdjust(rs.getLong("ingredient_id"),
+                rs.getLong("delta"), rs.getLong("stock_after"), rs.getString("reason"))).optional();
     }
 
     // [목적] 원장 조회 (최신순, 커서 페이징). 조건은 값이 있는 것만 WHERE에 붙임

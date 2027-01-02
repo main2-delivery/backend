@@ -6,13 +6,14 @@ import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import com.main2.delivery.common.exception.BusinessException;
 import com.main2.delivery.common.exception.CommonErrorCode;
 import com.main2.delivery.store.dto.ledger.AdjustReasonResponse;
-import com.main2.delivery.store.service.autoorder.StockLoweredEvent;
+import com.main2.delivery.store.service.autoorder.AutoOrderCheckEvent;
 import com.main2.delivery.store.dto.ledger.AdjustRequest;
 import com.main2.delivery.store.dto.ledger.AdjustResponse;
 import com.main2.delivery.store.dto.ledger.LedgerEntryResponse;
@@ -21,6 +22,7 @@ import com.main2.delivery.store.dto.ledger.LedgerPeriodResponse;
 import com.main2.delivery.store.dto.ledger.TodayUsageResponse;
 import com.main2.delivery.store.exception.StoreErrorCode;
 import com.main2.delivery.store.repository.IngredientRepository;
+import com.main2.delivery.store.repository.IngredientRepository.StockLevel;
 import com.main2.delivery.store.repository.LedgerRow;
 import com.main2.delivery.store.repository.LedgerSearch;
 import com.main2.delivery.store.repository.StockLedgerEntry;
@@ -43,25 +45,43 @@ public class StockLedgerService {
     // [목적] 조정: 잠그고 읽기 -> 차이 계산 -> 수량 변경 -> 원장 기록 (한 트랜잭션)
     //      차이가 0이어도 기록 ("이날 세어 봤고 맞았다"는 실사 기록)
     //      실사(STOCKTAKE)면 직전 실사부터의 구간을 요약해 저장하고, 커밋 후 보정 계산을 시작하라는 신호를 냄 (DUDU-65)
+    //      requestId(멱등 키): 재료를 잠근 뒤 이 번호로 한 조정이 있으면 다시 하지 않고 그 결과를 돌려줌
+    //        같은 요청 두 개는 재료 잠금에서 한 줄로 서므로 두 번째는 여기서 걸림 → 원장·실사 구간이 한 번만 생김
     @Transactional
-    public AdjustResponse adjust(Long ingredientId, AdjustRequest req){
-        Long current = ingredientRepository.findStockForUpdate(ingredientId)
+    public AdjustResponse adjust(Long ingredientId, AdjustRequest req, String requestId){
+        StockLevel level = ingredientRepository.findLevelForUpdate(ingredientId)
                         .orElseThrow(() -> new BusinessException(StoreErrorCode.INGREDIENT_NOT_FOUND));
+        if (requestId != null){
+            var done = stockLedgerRepository.findAdjustByRequestId(requestId);
+            if (done.isPresent()){
+                if (!ingredientId.equals(done.get().ingredientId())){
+                    throw new BusinessException(StoreErrorCode.IDEMPOTENCY_KEY_REUSED);
+                }
+                return new AdjustResponse(ingredientId, done.get().delta(), done.get().stockAfter(),
+                        AdjustReason.valueOf(done.get().reason()));
+            }
+        }
+        long current = level.stock();
 
         long actual = req.actualStock();
         long delta = actual - current;
 
         ingredientRepository.updateStock(ingredientId, actual);
-        Long ledgerId = stockLedgerRepository.insertReturningId(StockLedgerEntry.adjust(ingredientId, delta, actual, req.reason()));
+        Long ledgerId;
+        try{
+            ledgerId = stockLedgerRepository.insertReturningId(StockLedgerEntry.adjust(ingredientId, delta, actual, req.reason()), requestId);
+        } catch (DuplicateKeyException e){
+            throw new BusinessException(StoreErrorCode.IDEMPOTENCY_KEY_REUSED);   // 같은 번호가 그 사이 다른 재료 조정에 쓰임
+        }
 
         CurrentTenant tenant = TenantContext.get();
         if (req.reason() == AdjustReason.STOCKTAKE){
             stocktakeIntervalRecorder.record(ingredientId, ledgerId);
             eventPublisher.publishEvent(new StocktakeSavedEvent(tenant.storeId(), tenant.schemaName(), ingredientId));
         }
-        if (delta < 0){
-            // 줄었으면 커밋 뒤 자동 발주 확인 (DUDU-42)
-            eventPublisher.publishEvent(new StockLoweredEvent(tenant.storeId(), tenant.schemaName()));
+        if (StockLevel.crossedBelow(current, actual, level.safetyStock())){
+            // 안전재고 위에서 밑으로 떨어졌으면 커밋 뒤 자동 발주 확인 (DUDU-42)
+            eventPublisher.publishEvent(new AutoOrderCheckEvent(tenant.storeId(), tenant.schemaName(), List.of(ingredientId)));
         }
 
         return new AdjustResponse(ingredientId, delta, actual, req.reason());

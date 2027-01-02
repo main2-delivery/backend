@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -25,6 +26,8 @@ import com.main2.delivery.store.service.ledger.StockLedgerService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import com.main2.delivery.store.support.IdempotencyKey;
+
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -35,9 +38,10 @@ public class StockLedgerController {
 
     @PostMapping("/ingredients/{ingredientId}/adjust")
     public ApiResponse<AdjustResponse> adjust(@PathVariable Long ingredientId,
-                                                @Valid @RequestBody AdjustRequest request
+                                                @Valid @RequestBody AdjustRequest request,
+                                                @RequestHeader(value = IdempotencyKey.HEADER, required = false) String idempotencyKey
     ){
-        return ApiResponse.ok(stockLedgerService.adjust(ingredientId, request));
+        return ApiResponse.ok(stockLedgerService.adjust(ingredientId, request, IdempotencyKey.normalize(idempotencyKey)));
     }
 
     @GetMapping("/adjust-reasons")

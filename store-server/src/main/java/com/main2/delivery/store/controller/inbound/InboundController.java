@@ -8,6 +8,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
@@ -22,6 +23,8 @@ import com.main2.delivery.store.service.inbound.InboundService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import com.main2.delivery.store.support.IdempotencyKey;
+
 import lombok.RequiredArgsConstructor;
 
 @RestController
@@ -32,8 +35,9 @@ public class InboundController {
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public ApiResponse<InboundResponse> create(@Valid @RequestBody InboundCreateRequest request){
-        return ApiResponse.ok(inboundService.create(request));
+    public ApiResponse<InboundResponse> create(@Valid @RequestBody InboundCreateRequest request,
+                                               @RequestHeader(value = IdempotencyKey.HEADER, required = false) String idempotencyKey){
+        return ApiResponse.ok(inboundService.create(request, IdempotencyKey.normalize(idempotencyKey)));
     }
 
     @GetMapping

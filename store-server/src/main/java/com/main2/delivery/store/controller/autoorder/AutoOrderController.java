@@ -54,10 +54,10 @@ public class AutoOrderController {
         return ApiResponse.ok(autoOrderService.setLeadTime(supplierId, req.leadTimeDays()));
     }
 
-    // 지금 확인 (오늘 이미 계산했어도 다시)
+    // 지금 확인 (안전재고 밑인 자동 발주 재료 전부 다시 계산)
     @PostMapping("/run")
     public ApiResponse<RunResponse> run(){
-        return ApiResponse.ok(autoOrderService.check(true));
+        return ApiResponse.ok(autoOrderService.run());
     }
 
     // 자동 발주가 만든 발주서 번호들 (목록에서 '자동' 표시)

@@ -68,7 +68,11 @@ public enum StoreErrorCode implements ErrorCode {
     INGREDIENT_IN_RECIPE(HttpStatus.CONFLICT, "레시피에서 쓰는 재료는 삭제할 수 없습니다."),
     // [목적] 자동 발주 (DUDU-42)
     AUTO_ORDER_DISABLED(HttpStatus.BAD_REQUEST, "자동 발주가 꺼져 있습니다. 먼저 켜 주세요."),
-    AUTO_ORDER_PLAN_NOT_FOUND(HttpStatus.NOT_FOUND, "자동 발주로 만든 발주서가 아닙니다.");
+    AUTO_ORDER_PLAN_NOT_FOUND(HttpStatus.NOT_FOUND, "자동 발주로 만든 발주서가 아닙니다."),
+
+    // 멱등 키 (Idempotency-Key)
+    IDEMPOTENCY_KEY_INVALID(HttpStatus.BAD_REQUEST, "요청 번호 형식이 잘못됐습니다."),
+    IDEMPOTENCY_KEY_REUSED(HttpStatus.CONFLICT, "같은 요청 번호로 다른 작업이 이미 처리됐습니다.");
 
     private final HttpStatus status;
     private final String message;
